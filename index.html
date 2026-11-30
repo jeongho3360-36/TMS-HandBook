@@ -204,6 +204,30 @@ b.k,.acc b,.item b{ color:var(--text); }
 .btn{ flex:1; height:44px; border-radius:10px; border:1px solid var(--line); background:var(--card); font-weight:700; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
 .btn svg.i{ width:17px; height:17px; }
 
+/* 먼지 시료채취 계산기 */
+.eq-meta{ display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--muted); padding:8px 0 4px; }
+.eq-meta b{ color:var(--text); font-weight:700; }
+.warn-txt{ color:var(--red); font-weight:700; }
+.pt-head{ display:flex; align-items:center; justify-content:space-between; margin:0 0 4px; }
+.pt-head b{ font-size:15px; }
+.pt-del{ border:none; background:none; color:var(--muted); font-size:13px; font-weight:600; min-height:36px; padding:0 4px; cursor:pointer; }
+.grid-in{ display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; }
+.mini-f label{ display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin:0 0 3px 2px; }
+.mini-f .inp input{ height:42px; font-size:15.5px; padding-right:52px; }
+.outs{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:12px; }
+.o{ background:var(--bg); border-radius:10px; padding:8px 9px; min-width:0; }
+.o span{ display:block; font-size:11.5px; color:var(--muted); font-weight:600; }
+.o b{ display:block; font-size:16px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.o.key{ background:var(--blue-soft); } .o.key b{ color:var(--blue); font-size:19px; }
+.o.bad{ background:var(--red-soft); } .o.bad b{ color:var(--red); }
+.o.good b{ color:var(--green); }
+.verdicts{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.vp{ font-size:12.5px; font-weight:800; padding:4px 10px; border-radius:99px; background:rgba(255,255,255,.12); }
+.vp.ok{ background:rgba(52,194,107,.22); color:#7BE3A3; } .vp.ng{ background:rgba(242,107,107,.25); color:#FFB0B0; }
+.rec-row{ display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.rec-row:last-of-type{ border-bottom:none; }
+.rec-row b{ font-variant-numeric:tabular-nums; }
+
 /* 업무자료 */
 .star{ width:44px; height:44px; border:none; background:none; display:grid; place-items:center; color:#B5C1CD; cursor:pointer; margin-right:-8px; }
 .star.on{ color:#F5A524; }
@@ -442,6 +466,7 @@ const barHTML = t => '<div class="bar'+(t.total && t.done === t.total ? ' full' 
 
 /* ---------- 계산기 목록 ---------- */
 const CALCS = [
+  { id:"dust",  name:"먼지 시료채취 계산기",  sub:"ΔH 설정값 · 건가스량 · 등속흡인계수 · 노즐 추천" },
   { id:"area",  name:"굴뚝 단면적 계산",      sub:"원형·사각 단면적" },
   { id:"vel",   name:"배출가스 유속 계산",    sub:"피토관 동압으로 유속" },
   { id:"flow",  name:"배출가스 유량 계산",    sub:"실측 유량 · 건조 표준상태 환산" },
@@ -560,6 +585,7 @@ function renderSearch(query){
     if(hit(it.text) || hit(it.sub)) res.push({ icon:"package", t:it.text, s:"준비물 · "+k.name, href:"#/prep/"+encodeURIComponent(k.id) });
   }));
   CALCS.forEach(c => { if(hit(c.name) || hit(c.sub)) res.push({ icon:"calc", t:c.name, s:"업무계산", href:"#/calc/"+c.id }); });
+  if(hit("등속흡인 시뮬레이터 등속 노즐")) res.push({ icon:"target", t:"등속흡인 시뮬레이터", s:"업무계산 · 시뮬레이터", href:"isokinetic.html" });
   D.docs.forEach(cat => {
     if(hit(cat.name)) res.push({ icon:"book", t:cat.name, s:"업무자료", href:"#/docs" });
     (cat.items||[]).forEach(it => { if(hit(it.title)) res.push({ icon:"file", t:it.title, s:"업무자료 · "+cat.name, href:"#/docs" }); });
@@ -697,7 +723,9 @@ function renderCalc(sub){
     setHeader("업무계산");
     $("view").innerHTML = '<div class="card list">'+CALCS.map(x =>
       '<a href="#/calc/'+x.id+'"><div class="ico">'+ic("calc")+'</div><div class="t"><b>'+x.name+'</b><small>'+x.sub+'</small></div>'+ic("right","chev")+'</a>'
-    ).join("")+'</div>';
+    ).join("")+'</div>'+
+    '<div class="group-label">시뮬레이터</div><div class="card list">'+
+      '<a href="isokinetic.html"><div class="ico">'+ic("target")+'</div><div class="t"><b>등속흡인 시뮬레이터</b><small>등속흡인율·목표 유량·유선 시각화</small></div>'+ic("right","chev")+'</a></div>';
     return;
   }
   setHeader(c.name, "calc");
@@ -714,7 +742,159 @@ function segUI(id, opts, cur){
 }
 function onSeg(id, fn){ $(id).querySelectorAll("button").forEach(b => b.onclick = () => fn(b.dataset.v)); }
 
+/* ---------- 먼지 시료채취 계산 (팀 엑셀 기록지와 같은 식) ----------
+   K-FACTOR 시트 : K = 8.001e-5·Dn⁴·ΔH@·Cp²·(1−Xw)²·(Md/Ms)·(Tm/Ts)·(Ps/Pb),  ΔH = K·ΔP
+   ISO 시트      : Vm_std = Vm·Yd·273/Tm·(760 + ΔH·0.073556)/760
+                   I = Ts·(0.00346·Vic + Vm/Tm·(Pb+ΔH/13.6)) / (Ps·t·v·An) × 1.667×10⁴
+   노즐자동선정 시트 : 보유 노즐별 100% 유량·ΔH를 구해 건가스량·등속·ΔH 상한을 동시에 검사 */
+const DUST = Object.assign({ cp:0.822, dhMax:40, minVstd:400, isoMin:90, isoMax:110, pointMinutes:12.5 }, D.dust || {});
+const EQUIP = D.equipment || [];
+const NOZZLES = [...new Set(D.nozzles || [])].sort((a, b) => a - b);
+function dustCommon(c){
+  const o2 = num(c.o2), co2 = num(c.co2), xw = num(c.xw) / 100;
+  const Md = 0.32*o2 + 0.44*co2 + 0.28*(100 - o2 - co2);
+  return { o2, co2, xw, Xw:num(c.xw), Md, Ms: Md*(1 - xw) + 18*xw, Dn:num(c.dn), Cp:num(c.cp), Pb:num(c.pb), dH0:num(c.orifice), Yd:num(c.dgm) };
+}
+function tmOf(p){ const a = [num(p.tin), num(p.tout)].filter(isFinite); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN; }
+function dustPoint(k, p){
+  const ts = num(p.ts), tm = tmOf(p), dP = num(p.dp), Psw = num(p.ps), t = num(p.t);
+  const Ts = 273 + ts, Tm = 273 + tm, PsA = k.Pb + Psw/13.6;
+  const K = 8.001e-5 * Math.pow(k.Dn, 4) * k.dH0 * k.Cp*k.Cp * Math.pow(1 - k.xw, 2) * (k.Md/k.Ms) * (Tm/Ts) * (PsA/k.Pb);
+  const dH = K * dP;
+  const Vs = (num(p.me) - num(p.ms)) * k.Yd;                 // L (가스미터 읽음 × 보정계수)
+  const Vm = Vs / 1000;
+  const Vstd = Vm * (273/Tm) * (760 + dH*0.073556) / 760 * 1000;   // L
+  const gam = k.Ms/22.4 * 273/Ts * PsA/760;
+  const v = Math.round(k.Cp * Math.sqrt(2*9.81*dP/gam) * 100) / 100;
+  const An = 0.007854 * k.Dn*k.Dn;
+  const Vic = Vs * (k.Xw/(100 - k.Xw)) * 18/22.4;
+  const I = Ts * (0.00346*Vic + Vm/Tm*(k.Pb + dH/13.6)) / (PsA*t*v*An) * 1.667e4;
+  return { K, dH, v, Vs, Vstd, I, rate: Vs / t };
+}
+function nozzlePlan(k, p, T){
+  const ts = num(p.ts), tm = tmOf(p), dP = num(p.dp), Psw = num(p.ps);
+  const Ps = k.Pb + Psw/13.6, Ts = ts + 273.15, Tm = tm + 273.15, Pm = k.Pb + k.dH0/13.6;
+  const need = DUST.minVstd / (T * k.Yd);
+  const rows = NOZZLES.map(Dn => {
+    const C = Dn*Dn * (Tm*k.Cp*(1 - k.xw)) / (0.6071*Pm) / Math.sqrt(Ts*k.Ms/(Ps*dP));
+    const Dh = 0.00008038 * Math.pow(Dn, 4) * k.dH0 * k.Cp*k.Cp * Math.pow(1 - k.xw, 2) * k.Md * Tm * Ps / (k.Ms*Ts*Pm) * dP;
+    const E = Math.max(need, C*DUST.isoMin/100), F = Math.min(C*DUST.isoMax/100, C*Math.sqrt(DUST.dhMax/Dh));
+    const ok = E <= F;
+    const G = ok ? Math.min(Math.max(C, E), F) : NaN;
+    return { Dn, ok, flow:G, iso:G/C*100, vol:G*T*k.Yd, dH:Dh*Math.pow(G/C, 2) };
+  });
+  const fits = rows.filter(r => r.ok && isFinite(r.flow));
+  const best = fits.slice().sort((a, b) => (Math.abs(a.iso - 100) + a.Dn/1e5) - (Math.abs(b.iso - 100) + b.Dn/1e5))[0];
+  return { best, smallest: fits[0], need };
+}
+const DUST_EXAMPLE = { eq:"남부권-2017-1", cp:"0.822", xw:"11.9", dn:"7.68", pb:"751", o2:"3.94", co2:"17.06",
+  points:[ { dp:"6.62", ts:"119", ps:"-3.9", t:"12.5", tin:"38", tout:"34", ms:"0", me:"232" },
+           { dp:"6.63", ts:"119", ps:"-4.1", t:"12.5", tin:"39", tout:"35", me:"457" } ] };
+const dustBlank = () => ({ eq:(EQUIP[0] || {}).id || "", cp:String(DUST.cp), xw:"", dn:"", pb:"760", o2:"", co2:"",
+  points:[ { dp:"", ts:"", ps:"0", t:String(DUST.pointMinutes), tin:"", tout:"", ms:"0", me:"" }, { dp:"", ts:"", ps:"0", t:String(DUST.pointMinutes), tin:"", tout:"", me:"" } ] });
+
 const CALC_UI = {
+  dust(){
+    let S = store.get("dustCalc", null) || dustBlank();
+    const save = () => store.set("dustCalc", S);
+    const eqOf = () => EQUIP.find(e => e.id === S.eq);
+    const fx = (id, label, unit, val, mode) =>
+      '<div class="mini-f"><label for="'+id+'">'+label+'</label><div class="inp"><input id="'+id+'" inputmode="'+(mode || "decimal")+'" autocomplete="off" value="'+esc(val ?? "")+'"><span class="u">'+unit+'</span></div></div>';
+    const draw = () => {
+      const eq = eqOf();
+      let h = '<div class="card calc-sec"><h3>사용 장비</h3>'+
+        '<div class="inp"><select id="dEq" style="text-align:left;padding-right:10px">'+
+        EQUIP.map(e => '<option value="'+esc(e.id)+'"'+(e.id === S.eq ? " selected" : "")+'>'+esc(e.id)+' · '+esc(e.model)+'</option>').join("")+'</select></div>'+
+        '<div class="eq-meta" id="dEqMeta"></div></div>';
+      h += '<div class="card calc-sec"><h3>공통 조건</h3><div class="grid-in">'+
+        '<div class="mini-f"><label for="dDn">노즐 내경</label><div class="inp"><input id="dDn" list="nozList" inputmode="decimal" autocomplete="off" value="'+esc(S.dn)+'"><span class="u">mm</span></div></div>'+
+        fx("dCp","피토관 계수 Cp","",S.cp) + fx("dXw","수분량 Xw","%",S.xw) + fx("dPb","측정점 대기압","mmHg",S.pb) +
+        fx("dO2","O₂","%",S.o2) + fx("dCo2","CO₂","%",S.co2) +
+        '</div><datalist id="nozList">'+NOZZLES.map(n => '<option value="'+n+'">').join("")+'</datalist></div>';
+      S.points.forEach((p, i) => {
+        h += '<div class="card calc-sec" data-pt="'+i+'"><div class="pt-head"><b>측정지점 '+(i+1)+'</b>'+(S.points.length > 1 ? '<button class="pt-del" data-del="'+i+'">삭제</button>' : '')+'</div><div class="grid-in">'+
+          fx("p"+i+"dp","동압 ΔP","mmH₂O",p.dp) + fx("p"+i+"ts","굴뚝 온도","℃",p.ts) +
+          fx("p"+i+"ps","정압 (− 포함)","mmH₂O",p.ps,"text") + fx("p"+i+"t","채취 시간","min",p.t) +
+          fx("p"+i+"tin","가스미터 In","℃",p.tin) + fx("p"+i+"tout","가스미터 Out","℃",p.tout) +
+          (i === 0 ? fx("p0ms","시작 눈금","L",p.ms) : '<div class="mini-f"><label>시작 눈금</label><div class="inp"><input id="p'+i+'ms" disabled><span class="u">L</span></div></div>') +
+          fx("p"+i+"me","완료 눈금","L",p.me) +
+          '</div><div class="outs" id="o'+i+'"></div></div>';
+      });
+      h += '<div class="btn-line" style="margin:-2px 0 12px">'+(S.points.length < 5 ? '<button class="btn" id="dAdd">'+ic("plus")+'측정지점 추가</button>' : '')+
+           '<button class="btn" id="dEx">예시값</button><button class="btn" id="dClr">'+ic("reset")+'비우기</button></div>';
+      h += sec("합계 · 판정", '<div id="dSum"></div>', "result");
+      h += '<details class="card acc" id="dRecBox"'+(store.get("dustRecOpen", false) ? " open" : "")+'><summary><span class="ico">'+ic("target")+'</span>노즐 추천<span class="pill" id="dRecPill">지점 1 값 기준</span>'+ic("down","chev")+'</summary><div class="body" id="dRec"></div></details>';
+      h += sec("계산식 (팀 엑셀 기록지와 동일)", '<div class="formula">K   = 8.001×10⁻⁵ · Dn⁴ · ΔH@ · Cp² · (1−Xw)²\n      · (Md/Ms) · (Tm/Ts) · (Ps/Pb)\nΔH  = K × ΔP            → 샘플러에 맞출 값\nVm_std = Vm·Yd · 273/Tm · (760 + ΔH·0.073556)/760\nI(%) = Ts·(0.00346·Vic + Vm/Tm·(Pb + ΔH/13.6))\n       ÷ (Ps · t · v · An) × 1.667×10⁴\nMd = 0.32·O₂ + 0.44·CO₂ + 0.28·N₂,  Ms = Md(1−Xw) + 18·Xw</div><p>Vic는 수분량 Xw로 계산합니다. 노즐 추천은 엑셀 "노즐자동선정" 시트와 같은 방식입니다.</p>');
+      $("view").innerHTML = h;
+      bind(); calc();
+    };
+    const calc = () => {
+      const eq = eqOf() || {};
+      const days = eq.checked ? diffDays(eq.checked, todayStr()) : NaN;
+      $("dEqMeta").innerHTML = eq.id ? '<span>기기번호 <b>'+esc(eq.serial)+'</b></span><span>오리피스 계수 ΔH@ <b>'+fmt(eq.orifice, 4)+'</b></span><span>DGM 보정계수 Yd <b>'+fmt(eq.dgm, 4)+'</b></span>'+
+        '<span>정도검사 <b>'+esc(eq.checked)+'</b>'+(isFinite(days) ? ' ('+days+'일 경과'+(days > 365 ? ' · <span class="warn-txt">1년 지남, 확인 필요</span>' : '')+')' : '')+'</span>' : '장비를 data.js에 등록하세요.';
+      const k = dustCommon({ o2:S.o2, co2:S.co2, xw:S.xw, dn:S.dn, cp:S.cp, pb:S.pb, orifice:eq.orifice, dgm:eq.dgm });
+      let tot = 0, totT = 0, isoArr = [], dhMax = -Infinity, prevEnd = S.points[0].ms;
+      S.points.forEach((p, i) => {
+        if(i > 0){ p.ms = prevEnd; const el = $("p"+i+"ms"); if(el) el.value = p.ms; }
+        prevEnd = p.me;
+        const r = dustPoint(k, p);
+        const dhBad = isFinite(r.dH) && r.dH > DUST.dhMax, isoOk = r.I >= DUST.isoMin && r.I <= DUST.isoMax;
+        $("o"+i).innerHTML =
+          '<div class="o key'+(dhBad ? " bad" : "")+'"><span>ΔH 설정값</span><b>'+fmt(r.dH, 2)+'</b></div>'+
+          '<div class="o"><span>K factor</span><b>'+fmt(r.K, 3)+'</b></div>'+
+          '<div class="o"><span>유속 v (m/s)</span><b>'+fmt(r.v, 2)+'</b></div>'+
+          '<div class="o"><span>채취량 Vm (L)</span><b>'+fmt(r.Vs, 1)+'</b></div>'+
+          '<div class="o"><span>건가스 Vm_std (L)</span><b>'+fmt(r.Vstd, 1)+'</b></div>'+
+          '<div class="o'+(isFinite(r.I) ? (isoOk ? " good" : " bad") : "")+'"><span>등속흡인계수 (%)</span><b>'+fmt(r.I, 2)+'</b></div>';
+        if(isFinite(r.Vstd)) tot += r.Vstd;
+        if(isFinite(num(p.t))) totT += num(p.t);
+        if(isFinite(r.I)) isoArr.push(r.I);
+        if(isFinite(r.dH)) dhMax = Math.max(dhMax, r.dH);
+      });
+      const isoAvg = isoArr.length ? isoArr.reduce((a, b) => a + b, 0) / isoArr.length : NaN;
+      const okV = tot >= DUST.minVstd, okI = isoAvg >= DUST.isoMin && isoAvg <= DUST.isoMax, okH = isFinite(dhMax) && dhMax <= DUST.dhMax;
+      const t = { done: Math.min(tot, DUST.minVstd), total: DUST.minVstd, pct: Math.min(100, Math.round(tot / DUST.minVstd * 100)) };
+      $("dSum").innerHTML = resultBox(fmt(tot, 1), "L 건가스 합계", [
+        ["기준 "+DUST.minVstd+" L까지", okV ? "충족 (+"+fmt(tot - DUST.minVstd, 1)+" L)" : fmt(DUST.minVstd - tot, 1)+" L 부족"],
+        ["평균 등속흡인계수", fmt(isoAvg, 2)+" %"], ["최대 ΔH", isFinite(dhMax) ? fmt(dhMax, 2)+" mmH₂O" : "—"], ["총 채취 시간", fmt(totT, 1)+" 분"]]) +
+        '<div class="bar" style="margin-top:10px;background:rgba(255,255,255,.15)"><span style="width:'+t.pct+'%;background:'+(okV ? "#34C26B" : "#58A4E6")+'"></span></div>'+
+        '<div class="verdicts"><span class="vp '+(okV ? "ok" : "ng")+'">건가스 '+(okV ? "≥" : "<")+' '+DUST.minVstd+' L</span>'+
+        '<span class="vp '+(isFinite(isoAvg) ? (okI ? "ok" : "ng") : "")+'">등속 '+DUST.isoMin+'~'+DUST.isoMax+'% '+(isFinite(isoAvg) ? (okI ? "적합" : "벗어남") : "—")+'</span>'+
+        '<span class="vp '+(isFinite(dhMax) ? (okH ? "ok" : "ng") : "")+'">ΔH ≤ '+DUST.dhMax+' '+(isFinite(dhMax) ? (okH ? "적합" : "초과") : "—")+'</span></div>';
+      // 노즐 추천 (지점 1 조건, 총 시간)
+      const p0 = S.points[0];
+      const ready = [k.Pb, k.Cp, k.Xw, k.dH0, k.Yd, k.o2, k.co2, num(p0.dp), num(p0.ts), tmOf(p0)].every(isFinite) && totT > 0;
+      if(!ready){ $("dRec").innerHTML = '<div class="empty">공통 조건과 측정지점 1의 동압·굴뚝 온도·가스미터 온도·시간을 넣으면 추천합니다.</div>'; $("dRecPill").textContent = "입력 필요"; return; }
+      const plan = nozzlePlan(k, p0, totT);
+      const b = plan.best;
+      $("dRecPill").textContent = b ? "추천 "+b.Dn+" mm" : "적합 노즐 없음";
+      $("dRec").innerHTML = b ?
+        '<div class="rec-row" style="margin-top:8px"><span>추천 노즐 (등속 100%에 가장 가까움)</span><b>'+b.Dn+' mm</b></div>'+
+        '<div class="rec-row"><span>예상 가스미터 유량</span><b>'+fmt(b.flow, 2)+' L/min</b></div>'+
+        '<div class="rec-row"><span>예상 등속흡인율</span><b>'+fmt(b.iso, 1)+' %</b></div>'+
+        '<div class="rec-row"><span>예상 ΔH</span><b>'+fmt(b.dH, 2)+' mmH₂O</b></div>'+
+        '<div class="rec-row"><span>예상 건가스량 ('+fmt(totT, 1)+'분)</span><b>'+fmt(b.vol, 1)+' L</b></div>'+
+        '<div class="rec-row"><span>조건을 만족하는 가장 작은 노즐</span><b>'+(plan.smallest ? plan.smallest.Dn+' mm' : '—')+'</b></div>'+
+        '<div class="btn-line"><button class="btn primary" id="dUse">'+b.Dn+' mm 노즐 적용</button></div>'
+        : '<div class="empty">보유 노즐 중 건가스 '+DUST.minVstd+' L · 등속 '+DUST.isoMin+'~'+DUST.isoMax+'% · ΔH '+DUST.dhMax+' 이하를 모두 만족하는 노즐이 없습니다. 채취 시간을 늘려 보세요. (필요 가스미터 유량 '+fmt(plan.need, 2)+' L/min)</div>';
+      if($("dUse")) $("dUse").onclick = () => { S.dn = String(b.Dn); $("dDn").value = S.dn; save(); calc(); toast("노즐 "+b.Dn+" mm를 적용했습니다"); };
+    };
+    const bind = () => {
+      $("dEq").onchange = e => { S.eq = e.target.value; save(); calc(); };
+      [["dDn","dn"],["dCp","cp"],["dXw","xw"],["dPb","pb"],["dO2","o2"],["dCo2","co2"]].forEach(([id, key]) =>
+        $(id).addEventListener("input", e => { S[key] = e.target.value; save(); calc(); }));
+      S.points.forEach((p, i) => ["dp","ts","ps","t","tin","tout","ms","me"].forEach(key => {
+        const el = $("p"+i+key); if(el && !el.disabled) el.addEventListener("input", e => { p[key] = e.target.value; save(); calc(); });
+      }));
+      $("view").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { S.points.splice(+b.dataset.del, 1); save(); draw(); });
+      if($("dAdd")) $("dAdd").onclick = () => { const last = S.points[S.points.length - 1]; S.points.push({ dp:"", ts:last.ts, ps:last.ps, t:last.t, tin:"", tout:"", me:"" }); save(); draw(); };
+      $("dEx").onclick = () => { S = JSON.parse(JSON.stringify(DUST_EXAMPLE)); if(!eqOf()) S.eq = (EQUIP[0] || {}).id || ""; save(); draw(); toast("예시값을 넣었습니다 (팀 기록지 예시)"); };
+      $("dClr").onclick = () => { if(!confirm("입력값을 모두 지울까요?")) return; S = dustBlank(); save(); draw(); };
+      $("dRecBox").addEventListener("toggle", e => store.set("dustRecOpen", e.target.open));
+    };
+    draw();
+  },
   area(shape){
     shape = shape || store.get("areaShape", "circle"); store.set("areaShape", shape);
     const circle = shape === "circle";

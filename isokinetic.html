@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body><title>등속흡인 시뮬레이터</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="노즐 내경·배출가스 유속·흡인유량으로 등속흡인율과 목표 유량을 계산하고 부족·등속·과잉흡인 유선을 보여 주는 현장용 시뮬레이터">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* 레이아웃: 위에 고정된 유선 시각화 카드, 아래로 결과 → 조절 → 상세 설정 → 계산식이 이어지는 한 줄 모바일 구성 */
+:root{
+  --navy:#142D43; --blue:#2677BD; --blue-soft:#E6F0F9;
+  --bg:#F5F7FA; --card:#FFFFFF; --text:#14212E; --muted:#617387; --line:#E0E6ED;
+  --ok:#16A34A; --ok-soft:#E7F6EC; --under:#C2620A; --under-soft:#FDF1E3; --over:#D12C2C; --over-soft:#FCEAEA;
+  --dust:#A15C1F; --flow-off:#A9B6C3; --canvas:#FBFCFE; --grid:#EEF2F6; --nozzle:#142D43;
+  --font:"Pretendard Variable",Pretendard,"IBM Plex Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --navy:#0F2233; --blue:#58A4E6; --blue-soft:#17304A;
+  --bg:#0C141D; --card:#142130; --text:#E8EEF4; --muted:#93A5B8; --line:#24384B;
+  --ok:#3CCB74; --ok-soft:#133022; --under:#F0A14A; --under-soft:#33240F; --over:#F47272; --over-soft:#3A1A1A;
+  --dust:#E0A060; --flow-off:#4D6175; --canvas:#101B27; --grid:#18273A; --nozzle:#C9D6E3; color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --navy:#0F2233; --blue:#58A4E6; --blue-soft:#17304A;
+  --bg:#0C141D; --card:#142130; --text:#E8EEF4; --muted:#93A5B8; --line:#24384B;
+  --ok:#3CCB74; --ok-soft:#133022; --under:#F0A14A; --under-soft:#33240F; --over:#F47272; --over-soft:#3A1A1A;
+  --dust:#E0A060; --flow-off:#4D6175; --canvas:#101B27; --grid:#18273A; --nozzle:#C9D6E3; color-scheme:dark; }
+
+*{ box-sizing:border-box; }
+body{ background:var(--bg); color:var(--text); font-family:var(--font); font-size:15px; line-height:1.55; -webkit-text-size-adjust:100%; }
+button,input,select{ font:inherit; color:inherit; }
+.num,.mono{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.wrap{ max-width:760px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+
+/* 상단 */
+.top{ background:var(--navy); color:#fff; }
+.top .wrap{ padding-block:16px 18px; display:flex; align-items:center; gap:12px; }
+.top .mark{ width:40px; height:40px; border-radius:11px; background:rgba(255,255,255,.12); display:grid; place-items:center; flex:0 0 auto; }
+.top h1{ margin:0; font-size:20px; font-weight:700; letter-spacing:-.01em; text-wrap:balance; }
+.top p{ margin:0; font-size:12px; letter-spacing:.12em; font-weight:600; opacity:.7; }
+
+/* 고정 시각화 */
+.viz-band{ position:sticky; top:env(safe-area-inset-top, 0px); z-index:5; background:var(--bg); padding-block:12px 8px; }
+body::before{ content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top, 0px); z-index:10; background:var(--bg); }
+.viz{ position:relative; background:var(--canvas); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.viz canvas{ display:block; width:100%; height:200px; }
+@media (min-width:640px){ .viz canvas{ height:260px; } }
+.viz .badge{ position:absolute; left:10px; top:10px; display:flex; align-items:center; gap:8px; padding:5px 10px 5px 8px; border-radius:99px; font-weight:700; font-size:13.5px; background:var(--card); border:1px solid var(--line); }
+.badge .dot{ width:9px; height:9px; border-radius:50%; background:currentColor; }
+.state-under{ color:var(--under); } .state-ok{ color:var(--ok); } .state-over{ color:var(--over); }
+.viz .play{ position:absolute; right:8px; top:8px; width:40px; height:40px; border-radius:10px; border:1px solid var(--line); background:var(--card); display:grid; place-items:center; cursor:pointer; color:var(--text); }
+.legend{ display:flex; gap:4px 12px; font-size:11.5px; color:var(--muted); font-weight:600; flex-wrap:wrap; margin-top:6px; padding:0 2px; }
+.legend i{ display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:4px; }
+
+/* 결과 */
+.res{ display:grid; grid-template-columns:1.25fr 1fr; gap:10px; margin-top:4px; }
+.tile{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-width:0; }
+.tile .k{ font-size:12.5px; color:var(--muted); font-weight:600; }
+.tile .v{ font-size:22px; font-weight:600; line-height:1.25; font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.tile .v small{ font-size:12.5px; font-weight:500; color:var(--muted); margin-left:3px; font-family:var(--font); }
+.tile.main{ grid-row:span 2; display:flex; flex-direction:column; justify-content:space-between; }
+.tile.main .v{ font-size:40px; letter-spacing:-.02em; }
+.meter{ position:relative; height:8px; border-radius:99px; background:var(--line); margin-top:10px; }
+.meter .band{ position:absolute; top:0; bottom:0; background:var(--ok-soft); border-left:2px solid var(--ok); border-right:2px solid var(--ok); }
+.meter .needle{ position:absolute; top:-4px; width:4px; height:16px; border-radius:2px; background:var(--text); transform:translateX(-2px); transition:left .15s; }
+.meter-scale{ display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:5px; font-family:var(--mono); }
+.hint{ font-size:13.5px; margin-top:8px; font-weight:600; }
+
+/* 조절 */
+section{ margin-top:22px; }
+h2{ font-size:15px; font-weight:700; margin:0 0 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; text-wrap:balance; }
+h2 .sub{ font-size:12.5px; color:var(--muted); font-weight:500; }
+.panel{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:4px 14px; }
+.ctl{ padding:12px 0; border-bottom:1px solid var(--line); }
+.ctl:last-child{ border-bottom:none; }
+.ctl .row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.ctl label{ font-weight:600; font-size:14.5px; }
+.ctl label small{ display:block; font-size:12px; color:var(--muted); font-weight:500; }
+.field{ position:relative; width:122px; flex:0 0 auto; }
+.field input{ width:100%; height:44px; border:1px solid var(--line); border-radius:10px; background:var(--bg); text-align:right; padding:0 50px 0 8px; font-family:var(--mono); font-size:16px; font-weight:600; outline:none; }
+.field input:focus-visible{ border-color:var(--blue); background:var(--card); }
+.field span{ position:absolute; right:9px; top:50%; transform:translateY(-50%); font-size:12px; color:var(--muted); pointer-events:none; }
+input[type=range]{ width:100%; margin:10px 0 2px; accent-color:var(--blue); height:28px; }
+.actions{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.btn{ flex:1 1 140px; height:46px; border-radius:12px; border:1px solid var(--line); background:var(--card); font-weight:700; font-size:14.5px; cursor:pointer; color:var(--text); }
+.btn.primary{ background:var(--blue); border-color:var(--blue); color:#fff; }
+.btn:focus-visible,.seg button:focus-visible,.play:focus-visible,summary:focus-visible{ outline:2px solid var(--blue); outline-offset:2px; }
+.seg{ display:flex; background:var(--bg); border:1px solid var(--line); border-radius:11px; padding:3px; }
+.seg button{ flex:1; min-height:38px; border:none; background:none; border-radius:8px; font-weight:700; font-size:13.5px; color:var(--muted); cursor:pointer; }
+.seg button[aria-pressed="true"]{ background:var(--card); color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+
+details.panel{ padding:0 14px; }
+details summary{ list-style:none; min-height:52px; display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; font-weight:700; }
+details summary::-webkit-details-marker{ display:none; }
+details summary .chev{ transition:transform .15s; color:var(--muted); }
+details[open] summary .chev{ transform:rotate(180deg); }
+details .inner{ border-top:1px solid var(--line); }
+.kv{ display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+.kv b{ font-family:var(--mono); font-weight:600; font-variant-numeric:tabular-nums; }
+
+/* 세 가지 상태 설명 */
+.cases{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+@media (max-width:560px){ .cases{ grid-template-columns:1fr; } }
+.case{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+.case b{ display:flex; align-items:center; gap:6px; font-size:14.5px; }
+.case b .dot{ width:9px; height:9px; border-radius:50%; background:currentColor; }
+.case p{ margin:4px 0 0; font-size:13.5px; color:var(--muted); }
+.case .tag{ font-family:var(--mono); font-size:12px; font-weight:600; }
+
+.formula{ font-family:var(--mono); font-size:13.5px; line-height:1.85; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; overflow-x:auto; white-space:pre; }
+.note{ font-size:12.5px; color:var(--muted); margin:10px 2px 0; }
+footer{ font-size:12px; color:var(--muted); text-align:center; padding-block:28px 36px; }
+@media (prefers-reduced-motion: reduce){ .meter .needle{ transition:none; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="mark" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h9"/><path d="M2 7h7"/><path d="M2 17h7"/><path d="M13 8h9v8h-9a4 4 0 0 1 0-8Z"/></svg>
+    </div>
+    <div><h1>등속흡인 시뮬레이터</h1><p>ISOKINETIC SAMPLING</p></div>
+  </div>
+</header>
+
+<div class="viz-band">
+  <div class="wrap">
+    <div class="viz">
+      <canvas id="cv" aria-label="노즐 주변 배출가스 유선과 먼지 입자 흐름" role="img"></canvas>
+      <div class="badge" id="badge"><span class="dot"></span><span id="badgeText">등속흡인</span></div>
+      <button class="play" id="play" aria-label="애니메이션 일시정지" aria-pressed="false">
+        <svg id="playIco" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14"/><path d="M15 5v14"/></svg>
+      </button>
+    </div>
+    <div class="legend"><span><i style="background:var(--blue)"></i>흡인되는 유선</span><span><i style="background:var(--blue);background:repeating-linear-gradient(90deg,var(--blue) 0 4px,transparent 4px 7px)"></i>흡인 경계</span><span><i style="background:var(--flow-off)"></i>비켜 가는 유선</span><span><i style="background:var(--dust);height:7px;width:7px;border-radius:50%"></i>먼지 입자</span></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="res" aria-live="polite">
+    <div class="tile main">
+      <div>
+        <div class="k">등속흡인율</div>
+        <div class="v" id="oIso">—<small>%</small></div>
+      </div>
+      <div>
+        <div class="meter" aria-hidden="true"><div class="band" id="band"></div><div class="needle" id="needle"></div></div>
+        <div class="meter-scale"><span>50</span><span>100</span><span>150</span></div>
+        <div class="hint" id="oHint"></div>
+      </div>
+    </div>
+    <div class="tile"><div class="k" id="oTargetK">샘플러 화면 목표 유량</div><div class="v" id="oTarget">—<small>L/min</small></div><div class="k" id="oTargetSub" style="margin-top:2px"></div></div>
+    <div class="tile"><div class="k">노즐 흡입 유속</div><div class="v" id="oVn">—<small>m/s</small></div></div>
+  </div>
+
+  <section>
+    <h2>조건 입력 <span class="sub">슬라이더 또는 숫자 입력</span></h2>
+    <div class="panel">
+      <div class="ctl">
+        <div class="lbl-q" style="font-weight:600;font-size:14.5px;margin-bottom:8px">흡인유량을 어떤 숫자로 맞추나요?</div>
+        <div class="seg" role="group" aria-label="흡인유량 기준">
+          <button id="bMeter" aria-pressed="true">샘플러 화면 숫자</button>
+          <button id="bStack" aria-pressed="false">노즐 입구 유량</button>
+        </div>
+        <p class="note" id="basisNote" style="margin-top:8px"></p>
+      </div>
+      <div class="ctl" data-meter><div class="row"><label for="ts">배출가스 온도 <small>굴뚝 안 온도</small></label><div class="field"><input id="ts" inputmode="decimal" value="150"><span>℃</span></div></div></div>
+      <div class="ctl" data-meter><div class="row"><label for="xw">배출가스 수분량 <small>모르면 측정값·이전 자료 참고</small></label><div class="field"><input id="xw" inputmode="decimal" value="10"><span>%</span></div></div></div>
+      <div class="ctl">
+        <div class="row"><label for="dN">노즐 내경 <small>d</small></label><div class="field"><input id="dN" inputmode="decimal" value="6"><span>mm</span></div></div>
+        <input type="range" id="dR" min="3" max="16" step="0.1" value="6" aria-label="노즐 내경 슬라이더">
+      </div>
+      <div class="ctl">
+        <div class="row"><label for="vN">배출가스 유속 <small>측정점 v (피토관)</small></label><div class="field"><input id="vN" inputmode="decimal" value="12"><span>m/s</span></div></div>
+        <input type="range" id="vR" min="1" max="35" step="0.1" value="12" aria-label="배출가스 유속 슬라이더">
+      </div>
+      <div class="ctl">
+        <div class="row"><label for="qN">흡인유량 <small id="qBasisLabel">샘플러 화면에 보이는 숫자</small></label><div class="field"><input id="qN" inputmode="decimal" value="10.6"><span>L/min</span></div></div>
+        <input type="range" id="qR" min="0" max="80" step="0.1" value="10.6" aria-label="흡인유량 슬라이더">
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="toIso">목표 유량으로 맞추기</button>
+      <button class="btn" id="toExample">예시값으로 되돌리기</button>
+    </div>
+  </section>
+
+  <section>
+    <details class="panel" id="meterBox">
+      <summary><span>더 정확하게 · 압력과 샘플러 온도 <span class="sub" style="font-weight:500;color:var(--muted);font-size:12.5px">(평소엔 그대로)</span></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="inner">
+        <p class="note" style="margin:10px 0 2px">기본값(대기압 760, 압력 0, 샘플러 20℃)으로 두어도 대부분 충분합니다. 차이가 큰 현장에서만 바꾸세요.</p>
+        <div class="ctl"><div class="row"><label for="ps">굴뚝 정압 <small>Ps</small></label><div class="field"><input id="ps" inputmode="decimal" value="0"><span>mmH₂O</span></div></div></div>
+        <div class="ctl"><div class="row"><label for="pa">대기압 <small>Pa</small></label><div class="field"><input id="pa" inputmode="decimal" value="760"><span>mmHg</span></div></div></div>
+        <div class="ctl"><div class="row"><label for="tm">가스미터 온도 <small>θm</small></label><div class="field"><input id="tm" inputmode="decimal" value="20"><span>℃</span></div></div></div>
+        <div class="ctl"><div class="row"><label for="pm">가스미터 게이지압 <small>Pm</small></label><div class="field"><input id="pm" inputmode="decimal" value="0"><span>mmHg</span></div></div></div>
+        <div class="kv"><span>환산계수 K (샘플러 ÷ 노즐)</span><b id="oK">—</b></div>
+        <div class="kv"><span>목표 유량 · 노즐 입구</span><b id="oTs">—</b></div>
+        <div class="kv" style="padding-bottom:14px"><span>목표 유량 · 샘플러 화면</span><b id="oTm">—</b></div>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <details class="panel">
+      <summary><span>허용 범위 · 입자 크기 · 노즐 추천</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="inner">
+        <div class="ctl"><div class="row"><label for="lo">허용 하한 <small>현행 공정시험기준 확인 후 입력</small></label><div class="field"><input id="lo" inputmode="decimal" value="90"><span>%</span></div></div></div>
+        <div class="ctl"><div class="row"><label for="hi">허용 상한</label><div class="field"><input id="hi" inputmode="decimal" value="110"><span>%</span></div></div></div>
+        <div class="ctl">
+          <div class="row"><label for="dpN">먼지 입자 크기 <small>시각화와 편향 추정에 사용</small></label><div class="field"><input id="dpN" inputmode="decimal" value="20"><span>µm</span></div></div>
+          <input type="range" id="dpR" min="1" max="60" step="1" value="20" aria-label="입자 크기 슬라이더">
+          <div class="kv" style="border-top:none;padding-bottom:0"><span>이 입경의 농도 편향 (추정)</span><b id="oBias">—</b></div>
+        </div>
+        <div class="ctl">
+          <div class="row"><label for="qWant">원하는 흡인유량 <small id="qWantLabel">샘플러 화면 숫자 기준</small></label><div class="field"><input id="qWant" inputmode="decimal" value="12"><span>L/min</span></div></div>
+          <div class="kv" style="border-top:none;padding-bottom:4px"><span>이 유속에서 필요한 노즐 내경</span><b id="oDneed">—</b></div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <h2>세 가지 흡인 상태</h2>
+    <div class="cases">
+      <div class="case"><b class="state-under"><span class="dot"></span>부족흡인</b><span class="tag state-under">I &lt; 하한</span><p>노즐 유속이 배출가스보다 느려 가스가 노즐 앞에서 바깥으로 퍼집니다. 관성이 큰 입자는 그대로 들어와 먼지 농도가 높게 나옵니다.</p></div>
+      <div class="case"><b class="state-ok"><span class="dot"></span>등속흡인</b><span class="tag state-ok">하한 ≤ I ≤ 상한</span><p>노즐 유속과 배출가스 유속이 같아 유선이 곧게 들어옵니다. 입자 크기와 상관없이 대표 시료가 채취됩니다.</p></div>
+      <div class="case"><b class="state-over"><span class="dot"></span>과잉흡인</b><span class="tag state-over">I &gt; 상한</span><p>노즐이 주변 가스까지 끌어당깁니다. 큰 입자는 유선을 따라 휘지 못해 비켜 가므로 먼지 농도가 낮게 나옵니다.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>계산식</h2>
+    <div class="formula">A      = π × d² ÷ 4
+Q_iso  = v × A × 60,000          (L/min, 굴뚝 조건)
+I (%)  = Q ÷ Q_iso × 100 = v_n ÷ v × 100
+v_n    = Q ÷ A                   (노즐 흡입 유속)
+K      = (273+θm)/(273+θs) × (Pa + Ps/13.6)/(Pa + Pm) × (1 − Xw/100)
+Q_미터 = Q_굴뚝 × K</div>
+    <p class="note">계산은 업무 참고용입니다. 허용 범위와 환산식은 현행 대기오염공정시험기준과 대조해서 쓰세요. 유선과 편향 그림은 Stokes 수로 근사한 단순 모델이라 실제 포집 효율과 다를 수 있습니다.</p>
+  </section>
+</main>
+
+<footer>등속흡인 시뮬레이터 · STACK TMS 현장 도구</footer>
+
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const num = el => { const n = parseFloat(String(el.value).replace(/,/g, "")); return isFinite(n) ? n : NaN; };
+const fmt = (n, d) => isFinite(n) ? n.toLocaleString("ko-KR", { minimumFractionDigits:d, maximumFractionDigits:d }) : "—";
+const KEY = "isokinetic-sim-v1";
+const KEY_V = "isokinetic-sim-v2";
+const EXAMPLE = { dN:6, vN:12, qN:10.6, ts:150, xw:10, ps:0, pa:760, tm:20, pm:0, lo:90, hi:110, dpN:20, qWant:12, basis:"meter" };
+const S = { basis:"meter", I:1, h:1, f:1, playing:true };
+
+/* 숫자칸 ↔ 슬라이더 묶기 */
+const pairs = [["dN","dR"],["vN","vR"],["qN","qR"],["dpN","dpR"]];
+pairs.forEach(([n, r]) => {
+  $(r).addEventListener("input", () => { $(n).value = $(r).value; update(); });
+  $(n).addEventListener("input", () => { const v = num($(n)); if(isFinite(v)) $(r).value = v; update(); });
+});
+["ts","xw","ps","pa","tm","pm","lo","hi","qWant"].forEach(id => $(id).addEventListener("input", update));
+
+function load(v){
+  Object.keys(EXAMPLE).forEach(k => { if(k !== "basis" && $(k)) $(k).value = v[k]; });
+  pairs.forEach(([n, r]) => $(r).value = $(n).value);
+  setBasis(v.basis || "stack", true);
+}
+function save(){
+  const o = { basis:S.basis };
+  Object.keys(EXAMPLE).forEach(k => { if(k !== "basis") o[k] = $(k).value; });
+  try{ localStorage.setItem(KEY_V, JSON.stringify(o)); }catch(e){}
+}
+function setBasis(b, silent){
+  S.basis = b;
+  $("bStack").setAttribute("aria-pressed", b === "stack");
+  $("bMeter").setAttribute("aria-pressed", b === "meter");
+  $("qBasisLabel").textContent = b === "stack" ? "노즐 입구(굴뚝 조건) 유량" : "샘플러 화면에 보이는 숫자";
+  document.querySelectorAll("[data-meter]").forEach(el => el.hidden = b !== "meter");
+  $("basisNote").textContent = b === "meter"
+    ? "샘플러 화면 숫자는 식고 마른 가스라 노즐 입구보다 작게 나옵니다. 온도와 수분만 넣으면 자동으로 맞춰 계산합니다."
+    : "노즐 입구(굴뚝 조건) 유량을 직접 넣습니다. 장비가 이미 굴뚝 조건으로 환산해 보여 줄 때 고르세요.";
+  if(!silent) update();
+}
+$("bStack").onclick = () => convertQ("stack");
+$("bMeter").onclick = () => convertQ("meter");
+/* 기준을 바꾸면 같은 실제 유량이 되도록 숫자를 환산해 줌 */
+function convertQ(b){
+  if(b === S.basis) return;
+  const K = factorK(), q = num($("qN"));
+  if(isFinite(K) && isFinite(q) && K > 0){ const nq = b === "meter" ? q * K : q / K; $("qN").value = nq.toFixed(1); $("qR").value = nq.toFixed(1); }
+  setBasis(b);
+}
+function factorK(){
+  const ts = num($("ts")), tm = num($("tm")), pa = num($("pa")), ps = num($("ps")), pm = num($("pm")), xw = num($("xw"));
+  return (273 + tm) / (273 + ts) * (pa + ps / 13.6) / (pa + pm) * (1 - xw / 100);
+}
+
+function update(){
+  const d = num($("dN")), v = num($("vN")), q = num($("qN"));
+  const lo = num($("lo")), hi = num($("hi")), dp = num($("dpN"));
+  const K = factorK();
+  const A = Math.PI * Math.pow(d / 1000, 2) / 4;            // m²
+  const qIsoS = v * A * 60000;                               // L/min 굴뚝 조건
+  const qS = S.basis === "stack" ? q : q / K;                // 현재 유량을 굴뚝 조건으로
+  const I = qS / qIsoS;
+  const vn = (qS / 60000) / A;
+  const target = S.basis === "stack" ? qIsoS : qIsoS * K;
+  $("oIso").innerHTML = fmt(I * 100, 1) + "<small>%</small>";
+  $("oTargetK").textContent = S.basis === "meter" ? "샘플러 화면 목표 유량" : "노즐 입구 목표 유량";
+  $("oTarget").innerHTML = fmt(target, 2) + "<small>L/min</small>";
+  $("oTargetSub").textContent = S.basis === "meter" ? "= 노즐 입구 " + fmt(qIsoS, 2) + " L/min" : "= 샘플러 화면 약 " + fmt(qIsoS * K, 2) + " L/min";
+  $("oVn").innerHTML = fmt(vn, 2) + "<small>m/s</small>";
+  $("oK").textContent = fmt(K, 4);
+  $("oTs").textContent = fmt(qIsoS, 2) + " L/min";
+  $("oTm").textContent = fmt(qIsoS * K, 2) + " L/min";
+
+  // 상태
+  const pct = I * 100;
+  let st = "ok", label = "등속흡인";
+  if(!isFinite(pct)){ st = "ok"; label = "값을 입력하세요"; }
+  else if(pct < lo){ st = "under"; label = "부족흡인"; }
+  else if(pct > hi){ st = "over"; label = "과잉흡인"; }
+  $("badge").className = "badge state-" + st;
+  $("badgeText").textContent = isFinite(pct) ? label + " · " + fmt(pct, 1) + "%" : label;
+  $("oIso").className = "v state-" + st;
+  const diff = target - q;
+  $("oHint").className = "hint state-" + st;
+  $("oHint").textContent = !isFinite(diff) ? "" : st === "ok" ? "허용 범위 안입니다." :
+    (S.basis === "meter" ? "샘플러 유량을 " : "흡인유량을 ") + fmt(Math.abs(diff), 2) + " L/min " + (diff > 0 ? "올리세요" : "내리세요") + " (목표 " + fmt(target, 2) + ")";
+
+  // 50~150% 눈금
+  const pos = x => Math.max(0, Math.min(100, (x - 50)));
+  $("band").style.left = pos(lo) + "%"; $("band").style.width = Math.max(0, pos(hi) - pos(lo)) + "%";
+  $("needle").style.left = pos(isFinite(pct) ? pct : 100) + "%";
+
+  // 입자: Stokes 수 근사 (입자밀도 2,000 kg/m³, 고온 가스 점도 2.3×10⁻⁵ Pa·s)
+  const stk = 2000 * Math.pow(dp * 1e-6, 2) * v / (18 * 2.3e-5 * (d / 1000));
+  S.f = isFinite(stk) ? 1 / (1 + stk) : 1;
+  const ratio = 1 / (I * Math.pow(1 + S.f * (1 / Math.sqrt(I) - 1), 2));
+  let bias = (ratio - 1) * 100; if(Math.abs(bias) < 0.05) bias = 0;
+  $("oBias").textContent = isFinite(bias) ? (bias >= 0 ? "+" : "") + fmt(bias, 1) + "% " + (Math.abs(bias) < 0.5 ? "(편향 없음)" : bias > 0 ? "(높게 측정)" : "(낮게 측정)") : "—";
+  $("oBias").className = Math.abs(bias) < 0.5 ? "" : bias > 0 ? "state-under" : "state-over";
+
+  // 노즐 추천
+  const qw = num($("qWant")) / (S.basis === "meter" ? K : 1);
+  $("qWantLabel").textContent = S.basis === "meter" ? "샘플러 화면 숫자 기준" : "노즐 입구 기준";
+  const dNeed = Math.sqrt(4 * (qw / 60000) / (Math.PI * v)) * 1000;
+  $("oDneed").textContent = isFinite(dNeed) ? fmt(dNeed, 2) + " mm" : "—";
+
+  S.I = isFinite(I) && I > 0 ? Math.min(I, 4) : 1;
+  S.vel = isFinite(v) ? v : 10;
+  S.state = st;
+  save();
+  if(!S.playing) draw(0);
+}
+
+$("toIso").onclick = () => {
+  const d = num($("dN")), v = num($("vN"));
+  const A = Math.PI * Math.pow(d / 1000, 2) / 4;
+  let t = v * A * 60000; if(S.basis === "meter") t *= factorK();
+  if(isFinite(t)){ $("qN").value = t.toFixed(2); $("qR").value = t.toFixed(2); update(); }
+};
+$("toExample").onclick = () => { load(EXAMPLE); update(); };
+
+/* ================= 유선 시각화 ================= */
+const cv = $("cv"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, colors = {};
+function readColors(){
+  const cs = getComputedStyle(document.documentElement);
+  ["blue","flow-off","dust","canvas","grid","nozzle","muted","ok","under","over","text"].forEach(k => colors[k] = cs.getPropertyValue("--" + k).trim());
+}
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  seed();
+  if(!S.playing) draw(0);
+}
+// 기하: 흐름은 왼쪽 → 오른쪽, 노즐 입구는 왼쪽을 향함
+const G = () => {
+  const cy = H / 2, half = H / 2 - 4;
+  const R = H * 0.15, t = R * 0.32;
+  const mouth = W * 0.6, L = Math.min(W * 0.3, R * 6);
+  let h = R * Math.sqrt(S.I); h = Math.min(h, half * 0.92);
+  return { cy, half, R, t, mouth, L, h };
+};
+const smooth = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+function gasEnd(y0, g){
+  const a = Math.abs(y0), s = Math.sign(y0) || 1;
+  if(a <= g.h) return s * a * g.R / g.h;
+  return s * (g.R + g.t + (a - g.h) * (g.half - g.R - g.t) / (g.half - g.h));
+}
+function yAt(y0, end, x, g){ return y0 + (end - y0) * smooth((x - (g.mouth - g.L)) / g.L); }
+
+let gasDots = [], dust = [];
+const LINES = 15;
+function lineYs(g){ const a = []; for(let i = 0; i < LINES; i++) a.push(-g.half * 0.94 + (g.half * 1.88) * i / (LINES - 1)); return a; }
+function seed(){
+  gasDots = []; dust = [];
+  for(let i = 0; i < LINES; i++) for(let k = 0; k < 5; k++) gasDots.push({ i, x: (k + Math.random() * 0.6) * W / 5 });
+  for(let k = 0; k < 34; k++) dust.push(newDust(Math.random() * W));
+}
+function newDust(x){ return { x, y0: (Math.random() * 2 - 1) * (H / 2 - 6), r: 2 + Math.random() * 1.6 }; }
+
+let last = 0;
+function draw(dt){
+  if(!W) return;
+  const g = G(), cy = g.cy;
+  ctx.fillStyle = colors.canvas; ctx.fillRect(0, 0, W, H);
+  // 격자
+  ctx.strokeStyle = colors.grid; ctx.lineWidth = 1;
+  for(let x = 0; x < W; x += 28){ ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); }
+
+  const ys = lineYs(g);
+  // 유선
+  ys.forEach(y0 => {
+    const end = gasEnd(y0, g), inside = Math.abs(y0) <= g.h;
+    ctx.strokeStyle = inside ? colors.blue : colors["flow-off"];
+    ctx.globalAlpha = inside ? .85 : .7; ctx.lineWidth = inside ? 1.6 : 1.2;
+    ctx.beginPath();
+    for(let x = 0; x <= W; x += 6){ const y = yAt(y0, end, x, g); x === 0 ? ctx.moveTo(x, cy + y) : ctx.lineTo(x, cy + y); }
+    ctx.stroke();
+  });
+  // 경계 유선 (흡인되는 가스의 바깥 경계)
+  ctx.globalAlpha = 1; ctx.setLineDash([5, 4]); ctx.strokeStyle = colors.blue; ctx.lineWidth = 1.4;
+  [-1, 1].forEach(s => { ctx.beginPath(); for(let x = 0; x <= g.mouth; x += 6){ const y = yAt(s * g.h, s * g.R, x, g); x === 0 ? ctx.moveTo(x, cy + y) : ctx.lineTo(x, cy + y); } ctx.stroke(); });
+  ctx.setLineDash([]);
+
+  // 가스 점
+  const base = 34 + S.vel * 3.2;
+  gasDots.forEach(p => {
+    const y0 = ys[p.i], inside = Math.abs(y0) <= g.h, end = gasEnd(y0, g);
+    const sp = inside ? 1 + (S.I - 1) * smooth((p.x - (g.mouth - g.L)) / g.L) : 1;
+    p.x += dt * base * sp; if(p.x > W) p.x -= W;
+    ctx.fillStyle = inside ? colors.blue : colors["flow-off"];
+    ctx.beginPath(); ctx.arc(p.x, cy + yAt(y0, end, p.x, g), 1.7, 0, 7); ctx.fill();
+  });
+
+  // 먼지 입자 (관성 때문에 가스 유선을 일부만 따라감)
+  ctx.fillStyle = colors.dust;
+  dust.forEach(p => {
+    const endGas = gasEnd(p.y0, g), endP = p.y0 + (endGas - p.y0) * S.f;
+    const a = Math.abs(endP), hitWall = a > g.R && a < g.R + g.t;
+    p.x += dt * base * 0.95;
+    if(p.x > W || (hitWall && p.x >= g.mouth)){ Object.assign(p, newDust(-Math.random() * 40)); return; }
+    const y = p.y0 + (endP - p.y0) * smooth((p.x - (g.mouth - g.L)) / g.L);
+    ctx.beginPath(); ctx.arc(p.x, cy + y, p.r, 0, 7); ctx.fill();
+  });
+
+  // 노즐 (벽 두께 t, 입구는 왼쪽)
+  ctx.fillStyle = colors.nozzle;
+  [-1, 1].forEach(s => {
+    const yIn = cy + s * g.R, yOut = cy + s * (g.R + g.t);
+    ctx.beginPath();
+    ctx.moveTo(W + 2, Math.min(yIn, yOut)); ctx.lineTo(g.mouth + 6, Math.min(yIn, yOut));
+    ctx.quadraticCurveTo(g.mouth, Math.min(yIn, yOut), g.mouth, (yIn + yOut) / 2);
+    ctx.quadraticCurveTo(g.mouth, Math.max(yIn, yOut), g.mouth + 6, Math.max(yIn, yOut));
+    ctx.lineTo(W + 2, Math.max(yIn, yOut)); ctx.closePath(); ctx.fill();
+  });
+  // 라벨
+  ctx.fillStyle = colors.muted; ctx.font = "600 11px " + getComputedStyle(document.body).fontFamily;
+  ctx.fillText("배출가스 " + (isFinite(S.vel) ? S.vel.toFixed(1) : "—") + " m/s →", 10, H - 10);
+  ctx.textAlign = "right"; ctx.fillText("노즐 d " + $("dN").value + " mm", W - 8, cy + g.R + g.t + 15); ctx.textAlign = "left";
+}
+function loop(ts){
+  const dt = last ? Math.min((ts - last) / 1000, 0.05) : 0; last = ts;
+  if(S.playing) draw(dt);
+  requestAnimationFrame(loop);
+}
+
+const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function setPlaying(on){
+  S.playing = on;
+  $("play").setAttribute("aria-pressed", !on);
+  $("play").setAttribute("aria-label", on ? "애니메이션 일시정지" : "애니메이션 재생");
+  $("playIco").innerHTML = on ? '<path d="M9 5v14"/><path d="M15 5v14"/>' : '<path d="M7 4l13 8-13 8Z"/>';
+  if(!on) draw(0);
+}
+$("play").onclick = () => setPlaying(!S.playing);
+
+// 시작: 저장된 값이 있으면 불러오고, 없으면 부족흡인 예시로 시작
+let saved = null; try{ saved = JSON.parse(localStorage.getItem(KEY_V)); localStorage.removeItem(KEY); }catch(e){}
+load(Object.assign({}, EXAMPLE, saved || {}));
+readColors();
+try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); if(!S.playing) draw(0); }); }catch(e){}
+new MutationObserver(() => { readColors(); if(!S.playing) draw(0); }).observe(document.documentElement, { attributes:true, attributeFilter:["data-theme"] });
+window.addEventListener("resize", resize);
+resize();
+update();
+setPlaying(!reduce);
+requestAnimationFrame(loop);
+})();
+</script>
+
+</body>
+</html>
