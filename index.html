@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>STACK TMS</title>
+<title>TMS업무수첩</title>
 <meta name="description" content="굴뚝 TMS 현장 업무 지원 — FIELD WORK ASSISTANT">
 <meta name="theme-color" content="#142D43">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="STACK TMS">
+<meta name="apple-mobile-web-app-title" content="TMS업무수첩">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -368,7 +368,7 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
   <div class="wrap">
     <div class="brandbar">
       <div class="logo" id="logo"></div>
-      <div class="brand"><b>STACK TMS</b><small>FIELD WORK ASSISTANT</small></div>
+      <div class="brand"><b>TMS업무수첩</b><small>FIELD WORK ASSISTANT</small></div>
       <button class="icon-btn" id="menuBtn" aria-label="메뉴"></button>
     </div>
     <div class="page-title" id="pageTitle"></div>
@@ -388,7 +388,7 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
 <script src="data.js"></script>
 <script>
 /* =====================================================================
-   STACK TMS — 화면 코드
+   TMS업무수첩 — 화면 코드
    내용 수정은 data.js 에서 합니다. 이 파일은 화면을 그리는 코드입니다.
    ===================================================================== */
 const D = window.TMS_DATA || { prep:[], methods:[], docs:[] };
@@ -1524,7 +1524,7 @@ function openSheet(){
     '<div class="row"><button class="danger" style="color:var(--text)" id="backupOut">'+ic("download")+'데이터 백업 파일 저장</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="backupIn">'+ic("upload")+'백업 파일에서 불러오기</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>'+
     '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
-    '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">STACK TMS · 로그인 없이 사용 · 출장 일정과 체크 상태는 이 기기에만 저장됩니다</b></div>';
+    '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">TMS업무수첩 · 로그인 없이 사용 · 출장 일정과 체크 상태는 이 기기에만 저장됩니다</b></div>';
   onSeg("themeSeg", v => { store.set("theme", v); applyTheme(); openSheet(); });
   $("resetAll").onclick = () => {
     if(!confirm("모든 종류의 준비물 체크를 지울까요?")) return;
@@ -1533,11 +1533,11 @@ function openSheet(){
   };
   /* 백업: 출장 일정·체크리스트·설정을 파일로 저장 / 불러오기 (기기 변경·브라우저 초기화 대비) */
   $("backupOut").onclick = () => {
-    const data = { app:"STACK TMS", version:1, saved_at:new Date().toISOString(), data:{} };
+    const data = { app:"TMS업무수첩", version:1, saved_at:new Date().toISOString(), data:{} };
     try{ Object.keys(localStorage).filter(k => k.startsWith("stk_")).forEach(k => data.data[k] = localStorage.getItem(k)); }catch(e){}
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type:"application/json" }));
-    a.download = "stack-tms-backup-" + todayStr() + ".json";
+    a.download = "TMS업무수첩-백업-" + todayStr() + ".json";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast("백업 파일을 저장했습니다");
@@ -1548,11 +1548,11 @@ function openSheet(){
     const file = e.target.files[0]; if(!file) return;
     file.text().then(txt => {
       const obj = JSON.parse(txt);
-      if(!obj || obj.app !== "STACK TMS" || typeof obj.data !== "object") throw new Error("형식");
+      if(!obj || !["TMS업무수첩","STACK TMS"].includes(obj.app) || typeof obj.data !== "object") throw new Error("형식");
       if(!confirm("현재 이 기기의 데이터를 백업 파일 내용으로 바꿀까요?")) return;
       Object.entries(obj.data).forEach(([k, v]) => { if(k.startsWith("stk_") && typeof v === "string") localStorage.setItem(k, v); });
       applyTheme(); closeSheet(); render(); toast("백업을 불러왔습니다");
-    }).catch(() => toast("STACK TMS 백업 파일이 아닙니다"));
+    }).catch(() => toast("TMS업무수첩 백업 파일이 아닙니다"));
     e.target.value = "";
   };
   $("dim").classList.add("show"); $("sheet").classList.add("show");

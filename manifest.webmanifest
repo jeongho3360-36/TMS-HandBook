@@ -1,6 +1,6 @@
 {
-  "name": "STACK TMS — FIELD WORK ASSISTANT",
-  "short_name": "STACK TMS",
+  "name": "TMS업무수첩",
+  "short_name": "TMS업무수첩",
   "description": "굴뚝 TMS 현장 업무 지원",
   "lang": "ko",
   "start_url": "./",
