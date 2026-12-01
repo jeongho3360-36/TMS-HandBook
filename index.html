@@ -1052,7 +1052,7 @@ const upcomingTrips = () => TripStore.all().filter(t => t.status === "planned" &
 
 /* 출장 ↔ 준비물·시험방법 연결
    측정 항목을 직접 고르지 않은 출장은 사업장명·비고 글자로 측정 항목을 알아냅니다. */
-const MEASURE_WORDS = [["dust", /먼지/], ["flow", /유량|유속/], ["hcl", /hcl|염화수소/i], ["nox", /질소산화물|nox/i], ["sox", /황산화물|sox/i], ["co", /일산화탄소/]];
+const MEASURE_WORDS = [["dust", /먼지/], ["flow", /유량|유속/], ["gas", /가스상|(?:^|[\s,(·/])가스(?=$|[\s,)·/])/], ["hcl", /hcl|염화수소/i], ["nox", /질소산화물|nox/i], ["sox", /황산화물|sox/i], ["co", /일산화탄소/]];
 function detectMeasures(text){
   const s = String(text || "");
   return MEASURE_WORDS.filter(([id, re]) => re.test(s) && MEASURES.some(x => x.id === id)).map(([id]) => id);

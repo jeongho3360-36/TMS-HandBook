@@ -44,6 +44,19 @@ window.TMS_DATA = {
         { text: "도관", photo: "images/flow-tube.jpg" }
       ]
     },
+    {
+      id: "gas",
+      name: "가스상",
+      ready: true,
+      items: [
+        { text: "PG350A [Horiba]", sub: "휴대용 가스분석기", photo: "images/pg350a.jpg" },
+        { text: "노트북", photo: "images/laptop.jpg" },
+        { text: "연결 케이블", sub: "분석기 ↔ 노트북", photo: "images/cable.jpg" },
+        { text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
+        { text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
+        { text: "공구 가방", photo: "images/tool-bag.jpg" }
+      ]
+    },
     { id: "hcl", name: "염화수소(HCl)", ready: false, items: [] },
     { id: "etc", name: "기타", ready: false, items: [] }
   ],
@@ -122,9 +135,10 @@ window.TMS_DATA = {
     { id: "dust", name: "먼지",          prep: "dust", methods: ["dust-sampling"] },
     { id: "flow", name: "유량(유속)",    prep: "flow", methods: [] },
     { id: "hcl",  name: "염화수소(HCl)", prep: "hcl",  methods: ["hcl-sampling"] },
-    { id: "sox",  name: "황산화물(SOx)",  prep: "",     methods: [] },
-    { id: "nox",  name: "질소산화물(NOx)", prep: "",    methods: [] },
-    { id: "co",   name: "일산화탄소(CO)", prep: "",     methods: [] },
+    { id: "gas",  name: "가스상",         prep: "gas",  methods: [] },
+    { id: "sox",  name: "황산화물(SOx)",  prep: "gas",  methods: [] },
+    { id: "nox",  name: "질소산화물(NOx)", prep: "gas", methods: [] },
+    { id: "co",   name: "일산화탄소(CO)", prep: "gas",  methods: [] },
     { id: "etc",  name: "기타",          prep: "etc",  methods: [] }
   ],
 
