@@ -1191,9 +1191,7 @@ function calendarHTML(first, last, trips, sel){
 function renderTripDetail(t){
   setHeader(t.site_name, "trips");
   const ty = typeOf(t.work_type), dd = ddayOf(t);
-  const autoMeas = !(t.measure_items || []).length && tripMeasureIds(t).length;
   const measures = tripMeasureIds(t).map(id => (MEASURES.find(x => x.id === id) || { name:id }).name);
-  if(autoMeas) measures[measures.length - 1] += " (비고에서 자동 인식)";
   const row = (icon, k, v) => v ? '<div class="r"><span class="k">'+ic(icon)+k+'</span><span class="v">'+esc(v)+'</span></div>' : '';
   let h = '<div class="card up-card" style="'+typeVars(ty)+';margin-bottom:12px"><div class="trip-top"><span class="tchip">'+esc(ty.name)+'</span>'+
           '<span class="schip '+t.status+'">'+statusName(t.status)+'</span><span class="dday '+dd.cls+'">'+dd.text+'</span></div>'+
