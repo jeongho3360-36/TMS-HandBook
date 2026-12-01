@@ -1114,6 +1114,7 @@ function renderTrips(sub){
        '<div class="card stat blue"><b>'+(live.length - nDone)+'</b><span>예정</span></div>'+
        '<div class="card stat"><b>'+days.size+'</b><span>출장 일수</span></div></div>';
 
+  h += '<button class="add-mini" id="xlsImport" style="width:100%;justify-content:center;margin:0 0 12px;height:44px">'+ic("upload")+'엑셀 출장표 불러오기</button>';
   if(S.view === "month"){
     h += calendarHTML(first, last, trips, S.sel);
     const dayTrips = trips.filter(t => t.start_date <= S.sel && t.end_date >= S.sel).sort(byStart);
@@ -1139,6 +1140,7 @@ function renderTrips(sub){
     const head = document.querySelector(".day-head"); if(head) head.scrollIntoView({ block:"nearest", behavior:"smooth" });
   });
   $("fab").onclick = () => openTripForm(null, S.view === "month" ? S.sel : todayStr());
+  $("xlsImport").onclick = openImportForm;
   if($("addOnDay")) $("addOnDay").onclick = () => openTripForm(null, S.sel);
 }
 
@@ -1306,6 +1308,157 @@ function openTripForm(t, presetDate){
   if(isNew) setTimeout(() => $("fSite").focus(), 50);
 }
 
+/* ================= 엑셀 출장표 불러오기 =================
+   팀 출장계획 엑셀 양식: "출장자" 행에 날짜, 그 아래 행마다 이름(A열)과 날짜별 일정.
+   한 칸의 첫 줄은 사업장명(#굴뚝), "- "로 시작하는 줄은 세부 내용.
+   내 이름 행만 골라 같은 일정이 이어진 날은 하나의 출장으로 묶습니다. */
+function loadXLSX(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    s.onload = () => ok(window.XLSX); s.onerror = () => fail(new Error("엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요."));
+    document.head.appendChild(s);
+  });
+}
+function cellDate(v){
+  if(v instanceof Date && !isNaN(v)) return ymd(v);
+  if(typeof v === "number" && v > 30000 && v < 80000){ const d = new Date(Math.round((v - 25569) * 864e5)); return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate()); }
+  if(typeof v === "string"){ const m = v.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/); if(m) return m[1]+"-"+pad(+m[2])+"-"+pad(+m[3]); }
+  return null;
+}
+function cellEntries(text){
+  const out = [];
+  String(text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(line => {
+    if(/^[-·•]/.test(line) && out.length) out[out.length - 1].details.push(line.replace(/^[-·•]\s*/, ""));
+    else out.push({ title: line.replace(/^[-·•]\s*/, ""), details: [] });
+  });
+  return out;
+}
+const normName = s => String(s || "").replace(/\s+/g, "");
+function parseTripRows(rows, name){
+  const me = normName(name), blocks = [];
+  rows.forEach(r => {
+    const a = String(r[0] ?? "").trim();
+    if(a === "출장자"){ blocks.push({ dates: r.map((v, i) => i ? cellDate(v) : null), rows: [] }); return; }
+    if(blocks.length && a && !/^\d/.test(a)) blocks[blocks.length - 1].rows.push({ name: a, cells: r });
+  });
+  const found = [];
+  blocks.forEach(b => {
+    const mine = b.rows.find(x => normName(x.name) === me);
+    if(!mine) return;
+    const runs = {};
+    b.dates.forEach((d, i) => {
+      if(!d) return;
+      cellEntries(mine.cells[i]).forEach(en => {
+        const key = en.title + "|" + en.details.join("|");
+        const prev = runs[key];
+        if(prev && prev.lastCol === i - 1 && diffDays(prev.end_date, d) <= 3){ prev.end_date = d; prev.lastCol = i; return; }
+        const all = en.title + " " + en.details.join(" ");
+        const m = en.title.match(/^(.*?)\s*\((#[^)]*)\)\s*$/);
+        const type = /기술지원/.test(all) ? "support" : /시험/.test(all) ? "test" : /점검|정도관리/.test(all) ? "equip" : "etc";
+        const meas = [];
+        if(/먼지/.test(all)) meas.push("dust");
+        if(/hcl|염화수소/i.test(all)) meas.push("hcl");
+        if(/질소산화물|nox/i.test(all)) meas.push("nox");
+        if(/황산화물|sox/i.test(all)) meas.push("sox");
+        if(/일산화탄소/.test(all)) meas.push("co");
+        const staff = b.rows.filter(x => cellEntries(x.cells[i]).some(e => e.title === en.title)).map(x => x.name);
+        if(!staff.some(n => normName(n) === me)) staff.push(name);
+        runs[key] = { site_name: m ? m[1].trim() : en.title, stacks: m ? m[2] : "", start_date: d, end_date: d, lastCol: i,
+          work_type: TYPES.some(t => t.id === type) ? type : TYPES[TYPES.length - 1].id,
+          measure_items: meas.filter(id => MEASURES.some(x => x.id === id)), staff: staff.join(", "), note: en.details.join("\n"),
+          isTrip: !!m || type !== "etc" };
+        found.push(runs[key]);
+      });
+    });
+  });
+  found.forEach(t => delete t.lastCol);
+  return found.sort(byStart);
+}
+const sameTrip = (a, b) => a.site_name === b.site_name && a.start_date === b.start_date;
+
+function openImportForm(){
+  let items = [], picked = new Set();
+  const myName = store.get("myName", "");
+  $("form").innerHTML =
+    '<div class="form-top"><div class="in"><button class="txt-btn" id="iCancel">취소</button><b>엑셀 출장표 불러오기</b><button class="txt-btn primary" id="iSave" disabled>등록</button></div></div>'+
+    '<div class="form-body"><div class="wrap">'+
+      '<div class="fg"><label class="lb" for="iName">내 이름 <span class="req">*</span></label><input class="fi" id="iName" placeholder="출장표의 이름과 똑같이" value="'+esc(myName)+'" autocomplete="off"></div>'+
+      '<div class="fg"><span class="lb">출장계획 엑셀 파일 (.xlsx)</span><input type="file" id="iFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>'+
+      '<button class="btn" id="iPick" style="width:100%">'+ic("upload")+'파일 선택</button><p class="note" id="iFileName" style="margin:6px 2px 0"></p></div>'+
+      '<div class="ferr" id="iErr" hidden></div>'+
+      '<div id="iList"></div>'+
+      '<p class="note">엑셀은 이 휴대폰 안에서만 읽고 어디로도 보내지 않습니다. 이미 등록된 출장(같은 사업장·시작일)은 날짜·내용만 갱신하고 체크리스트와 메모는 그대로 둡니다.</p>'+
+    '</div></div>';
+  const close = () => { $("form").classList.remove("show"); document.body.style.overflow = ""; };
+  const err = m => { $("iErr").textContent = m || ""; $("iErr").hidden = !m; };
+  const drawList = () => {
+    const ex = TripStore.all();
+    if(!items.length){ $("iList").innerHTML = ""; $("iSave").disabled = true; return; }
+    $("iList").innerHTML = '<div class="sec-title" style="margin-top:4px">찾은 일정 '+items.length+'건<span class="muted" style="font-size:12.5px;font-weight:600">체크한 일정만 등록</span></div><div class="card list">'+
+      items.map((t, i) => {
+        const ty = typeOf(t.work_type), on = picked.has(i), dup = ex.some(x => sameTrip(x, t));
+        return '<div class="crow'+(on ? " done" : "")+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+on+'" style="align-items:flex-start">'+
+          '<span class="box" style="margin-top:2px">'+ic("check")+'</span><span class="tx" style="flex:1;min-width:0">'+
+          '<span class="trip-top" style="margin:0 0 2px;flex-wrap:wrap"><span class="tchip" style="'+typeVars(ty)+'">'+esc(ty.name)+'</span>'+(dup ? '<span class="schip">등록됨 · 갱신</span>' : '')+'</span>'+
+          '<b style="text-decoration:none;color:var(--text)">'+esc(t.site_name)+(t.stacks ? ' '+esc(t.stacks) : '')+'</b>'+
+          '<small>'+periodText(t)+(t.staff ? ' · '+esc(t.staff) : '')+'</small>'+(t.note ? '<small style="white-space:pre-line">'+esc(t.note)+'</small>' : '')+'</span></div>';
+      }).join("")+'</div>';
+    $("iList").querySelectorAll(".crow").forEach(el => el.onclick = () => {
+      const i = +el.dataset.i; picked.has(i) ? picked.delete(i) : picked.add(i);
+      el.classList.toggle("done", picked.has(i)); el.setAttribute("aria-checked", picked.has(i));
+      $("iSave").textContent = "등록 ("+picked.size+")"; $("iSave").disabled = !picked.size;
+    });
+    $("iSave").textContent = "등록 ("+picked.size+")"; $("iSave").disabled = !picked.size;
+  };
+  let rowsCache = null;
+  const run = () => {
+    err("");
+    const name = $("iName").value.trim();
+    if(!rowsCache) return;
+    if(!name){ err("내 이름을 입력하세요."); items = []; drawList(); return; }
+    store.set("myName", name);
+    items = parseTripRows(rowsCache, name);
+    const td = todayStr();
+    picked = new Set(items.map((t, i) => (t.isTrip && t.end_date >= td) ? i : -1).filter(i => i >= 0));
+    if(!items.length) err("'"+name+"' 이름으로 찾은 일정이 없습니다. 출장표의 이름과 똑같은지 확인하세요.");
+    drawList();
+  };
+  $("iCancel").onclick = close;
+  $("iPick").onclick = () => $("iFile").click();
+  $("iName").addEventListener("change", run);
+  $("iFile").onchange = e => {
+    const f = e.target.files[0]; if(!f) return;
+    $("iFileName").textContent = f.name + " 읽는 중…";
+    Promise.all([loadXLSX(), f.arrayBuffer()]).then(([X, buf]) => {
+      const wb = X.read(buf, { type:"array" });
+      rowsCache = [];
+      wb.SheetNames.forEach(sn => { rowsCache = rowsCache.concat(X.utils.sheet_to_json(wb.Sheets[sn], { header:1, raw:true, defval:"" })); });
+      $("iFileName").textContent = f.name + " · 시트 " + wb.SheetNames.length + "개";
+      run();
+    }).catch(ex => { $("iFileName").textContent = ""; err(ex.message && ex.message.includes("엑셀") ? ex.message : "엑셀 파일을 읽지 못했습니다. .xlsx 파일인지 확인하세요."); });
+    e.target.value = "";
+  };
+  $("iSave").onclick = () => {
+    const list = TripStore.all(); let added = 0, updated = 0;
+    [...picked].map(i => items[i]).forEach(t => {
+      const { isTrip, ...rest } = t;
+      const cur = list.find(x => sameTrip(x, t));
+      if(cur){ Object.assign(cur, { end_date:rest.end_date, work_type:rest.work_type, stacks:rest.stacks, staff:rest.staff, note:rest.note,
+                 measure_items: cur.measure_items && cur.measure_items.length ? cur.measure_items : rest.measure_items }); TripStore.save(cur); updated++; }
+      else { TripStore.save(Object.assign({ id:newId(), region:"", address:"", equipment:"", status:"planned", memo:"", checklist:{}, source:"excel" }, rest)); added++; }
+    });
+    close();
+    const first = [...picked].map(i => items[i]).sort(byStart)[0];
+    if(first){ tripUI.month = first.start_date.slice(0, 7); tripUI.sel = first.start_date; }
+    toast("새로 "+added+"건 · 갱신 "+updated+"건 등록했습니다");
+    if(location.hash === "#/trips") render(); else location.hash = "#/trips";
+  };
+  $("form").classList.add("show"); document.body.style.overflow = "hidden";
+  $("form").querySelector(".form-body").scrollTop = 0;
+}
+
 /* ================= 업무자료 ================= */
 function renderDocs(sub){
   const onlyCat = D.docs.find(c => c.id === sub);
@@ -1349,6 +1502,7 @@ function openSheet(){
   $("sheet").innerHTML =
     '<div class="grab"></div><h2>설정</h2>'+
     '<div class="row">'+ic("moon")+'<b>화면 모드</b>'+segUI("themeSeg", [["light","라이트"],["dark","다크"],["system","자동"]], mode)+'</div>'+
+    '<div class="row"><button class="danger" style="color:var(--text)" id="xlsMenu">'+ic("calendar")+'엑셀 출장표 불러오기</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="backupOut">'+ic("download")+'데이터 백업 파일 저장</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="backupIn">'+ic("upload")+'백업 파일에서 불러오기</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>'+
     '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
@@ -1371,6 +1525,7 @@ function openSheet(){
     toast("백업 파일을 저장했습니다");
   };
   $("backupIn").onclick = () => $("backupFile").click();
+  $("xlsMenu").onclick = () => { closeSheet(); openImportForm(); };
   $("backupFile").onchange = e => {
     const file = e.target.files[0]; if(!file) return;
     file.text().then(txt => {
