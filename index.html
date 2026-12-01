@@ -1359,6 +1359,7 @@ function parseTripRows(rows, name){
         const type = /기술지원/.test(all) ? "support" : /시험/.test(all) ? "test" : /점검|정도관리/.test(all) ? "equip" : "etc";
         const meas = [];
         if(/먼지/.test(all)) meas.push("dust");
+        if(/유량|유속/.test(all)) meas.push("flow");
         if(/hcl|염화수소/i.test(all)) meas.push("hcl");
         if(/질소산화물|nox/i.test(all)) meas.push("nox");
         if(/황산화물|sox/i.test(all)) meas.push("sox");

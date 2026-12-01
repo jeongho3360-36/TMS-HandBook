@@ -32,6 +32,18 @@ window.TMS_DATA = {
         { text: "얼음 · 아이스박스", sub: "배출가스 냉각용", photo: "images/icebox.jpg" }
       ]
     },
+    {
+      id: "flow",
+      name: "유속",
+      ready: true,
+      items: [
+        { text: "휴대용 현장유속계 VOT-05D", photo: "images/vot-05d.jpg" },
+        { text: "노트북", photo: "images/laptop.jpg" },
+        { text: "연결 케이블", sub: "유속계 ↔ 노트북", photo: "images/cable.jpg" },
+        { text: "프로브", photo: "images/flow-probe.jpg" },
+        { text: "도관", photo: "images/flow-tube.jpg" }
+      ]
+    },
     { id: "hcl", name: "염화수소(HCl)", ready: false, items: [] },
     { id: "etc", name: "기타", ready: false, items: [] }
   ],
@@ -108,6 +120,7 @@ window.TMS_DATA = {
      ---------------------------------------------------------------- */
   measureItems: [
     { id: "dust", name: "먼지",          prep: "dust", methods: ["dust-sampling"] },
+    { id: "flow", name: "유량(유속)",    prep: "flow", methods: [] },
     { id: "hcl",  name: "염화수소(HCl)", prep: "hcl",  methods: ["hcl-sampling"] },
     { id: "sox",  name: "황산화물(SOx)",  prep: "",     methods: [] },
     { id: "nox",  name: "질소산화물(NOx)", prep: "",    methods: [] },
