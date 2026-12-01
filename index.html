@@ -1050,10 +1050,21 @@ function ddayOf(t){
 const byStart = (a, b) => a.start_date.localeCompare(b.start_date) || a.end_date.localeCompare(b.end_date) || a.site_name.localeCompare(b.site_name);
 const upcomingTrips = () => TripStore.all().filter(t => t.status === "planned" && t.end_date >= todayStr()).sort(byStart);
 
-/* 출장 ↔ 준비물·시험방법 연결 */
+/* 출장 ↔ 준비물·시험방법 연결
+   측정 항목을 직접 고르지 않은 출장은 사업장명·비고 글자로 측정 항목을 알아냅니다. */
+const MEASURE_WORDS = [["dust", /먼지/], ["flow", /유량|유속/], ["hcl", /hcl|염화수소/i], ["nox", /질소산화물|nox/i], ["sox", /황산화물|sox/i], ["co", /일산화탄소/]];
+function detectMeasures(text){
+  const s = String(text || "");
+  return MEASURE_WORDS.filter(([id, re]) => re.test(s) && MEASURES.some(x => x.id === id)).map(([id]) => id);
+}
+const tripAutoMeasures = t => detectMeasures([t.site_name, t.stacks, t.note].join(" "));
+function tripMeasureIds(t){
+  const own = t.measure_items || [];
+  return own.length ? own : tripAutoMeasures(t);
+}
 function tripPrepKinds(t){
   const ids = [];
-  (t.measure_items || []).forEach(m => { const mi = MEASURES.find(x => x.id === m); if(mi && mi.prep && !ids.includes(mi.prep)) ids.push(mi.prep); });
+  tripMeasureIds(t).forEach(m => { const mi = MEASURES.find(x => x.id === m); if(mi && mi.prep && !ids.includes(mi.prep)) ids.push(mi.prep); });
   return ids.map(id => D.prep.find(k => k.id === id)).filter(k => k && k.ready && k.items.length);
 }
 function tripProgress(t){
@@ -1063,7 +1074,7 @@ function tripProgress(t){
 }
 function tripMethods(t){
   const ids = [].concat(typeOf(t.work_type).methods || []);
-  (t.measure_items || []).forEach(m => { const mi = MEASURES.find(x => x.id === m); if(mi) (mi.methods || []).forEach(id => ids.push(id)); });
+  tripMeasureIds(t).forEach(m => { const mi = MEASURES.find(x => x.id === m); if(mi) (mi.methods || []).forEach(id => ids.push(id)); });
   return [...new Set(ids)].map(id => D.methods.find(x => x.id === id)).filter(Boolean);
 }
 
@@ -1180,7 +1191,9 @@ function calendarHTML(first, last, trips, sel){
 function renderTripDetail(t){
   setHeader(t.site_name, "trips");
   const ty = typeOf(t.work_type), dd = ddayOf(t);
-  const measures = (t.measure_items || []).map(id => (MEASURES.find(x => x.id === id) || { name:id }).name);
+  const autoMeas = !(t.measure_items || []).length && tripMeasureIds(t).length;
+  const measures = tripMeasureIds(t).map(id => (MEASURES.find(x => x.id === id) || { name:id }).name);
+  if(autoMeas) measures[measures.length - 1] += " (비고에서 자동 인식)";
   const row = (icon, k, v) => v ? '<div class="r"><span class="k">'+ic(icon)+k+'</span><span class="v">'+esc(v)+'</span></div>' : '';
   let h = '<div class="card up-card" style="'+typeVars(ty)+';margin-bottom:12px"><div class="trip-top"><span class="tchip">'+esc(ty.name)+'</span>'+
           '<span class="schip '+t.status+'">'+statusName(t.status)+'</span><span class="dday '+dd.cls+'">'+dd.text+'</span></div>'+
@@ -1279,11 +1292,23 @@ function openTripForm(t, presetDate){
     '</div></div>';
 
   $("fType").querySelectorAll("button").forEach(b => b.onclick = () => { f.work_type = b.dataset.v; $("fType").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); });
+  /* 측정 항목: 사업장명·비고에 나온 항목은 자동으로 켜고, 사용자가 직접 끈 항목은 다시 켜지 않음 */
+  const userOff = new Set();
+  const syncChips = () => $("fMeas").querySelectorAll("button").forEach(x => x.classList.toggle("on", f.measure_items.includes(x.dataset.v)));
+  const autoMeasure = () => {
+    let changed = false;
+    detectMeasures([$("fSite").value, $("fStacks").value, $("fNote").value].join(" ")).forEach(id => {
+      if(!userOff.has(id) && !f.measure_items.includes(id)){ f.measure_items.push(id); changed = true; }
+    });
+    if(changed) syncChips();
+  };
   $("fMeas").querySelectorAll("button").forEach(b => b.onclick = () => {
     const v = b.dataset.v, i = f.measure_items.indexOf(v);
-    if(i < 0) f.measure_items.push(v); else f.measure_items.splice(i, 1);
+    if(i < 0){ f.measure_items.push(v); userOff.delete(v); } else { f.measure_items.splice(i, 1); userOff.add(v); }
     b.classList.toggle("on", i < 0);
   });
+  ["fSite","fStacks","fNote"].forEach(id => $(id).addEventListener("input", autoMeasure));
+  if(!f.measure_items.length) autoMeasure();
   onSeg("fStatus", v => { f.status = v; $("fStatus").querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === v)); });
   $("fStart").addEventListener("change", () => { if($("fStart").value && (!$("fEnd").value || $("fEnd").value < $("fStart").value)) $("fEnd").value = $("fStart").value; });
 
@@ -1357,13 +1382,7 @@ function parseTripRows(rows, name){
         const all = en.title + " " + en.details.join(" ");
         const m = en.title.match(/^(.*?)\s*\((#[^)]*)\)\s*$/);
         const type = /기술지원/.test(all) ? "support" : /시험/.test(all) ? "test" : /점검|정도관리/.test(all) ? "equip" : "etc";
-        const meas = [];
-        if(/먼지/.test(all)) meas.push("dust");
-        if(/유량|유속/.test(all)) meas.push("flow");
-        if(/hcl|염화수소/i.test(all)) meas.push("hcl");
-        if(/질소산화물|nox/i.test(all)) meas.push("nox");
-        if(/황산화물|sox/i.test(all)) meas.push("sox");
-        if(/일산화탄소/.test(all)) meas.push("co");
+        const meas = detectMeasures(all);
         const staff = b.rows.filter(x => cellEntries(x.cells[i]).some(e => e.title === en.title)).map(x => x.name);
         if(!staff.some(n => normName(n) === me)) staff.push(name);
         runs[key] = { site_name: m ? m[1].trim() : en.title, stacks: m ? m[2] : "", start_date: d, end_date: d, lastCol: i,
@@ -1447,7 +1466,7 @@ function openImportForm(){
       const { isTrip, ...rest } = t;
       const cur = list.find(x => sameTrip(x, t));
       if(cur){ Object.assign(cur, { end_date:rest.end_date, work_type:rest.work_type, stacks:rest.stacks, staff:rest.staff, note:rest.note,
-                 measure_items: cur.measure_items && cur.measure_items.length ? cur.measure_items : rest.measure_items }); TripStore.save(cur); updated++; }
+                 measure_items: [...new Set((cur.measure_items || []).concat(rest.measure_items || []))] }); TripStore.save(cur); updated++; }
       else { TripStore.save(Object.assign({ id:newId(), region:"", address:"", equipment:"", status:"planned", memo:"", checklist:{}, source:"excel" }, rest)); added++; }
     });
     close();
