@@ -515,7 +515,7 @@ const TABS = [
   { id:"trips",   name:"출장일정", icon:"calendar" },
   { id:"prep",    name:"준비물",   icon:"package" },
   { id:"methods", name:"시험방법", icon:"flask" },
-  { id:"calc",    name:"업무계산", icon:"calc" }
+  { id:"calc",    name:"계산기", icon:"calc" }
 ];
 const PAGES = ["home","trips","prep","methods","calc","docs"];
 function route(){
@@ -582,7 +582,7 @@ function homeBody(query){
   [["trips","calendar","출장일정","월간 출장 스케줄"],
    ["prep","package","준비물","현장 출발 전 체크리스트"],
    ["methods","flask","시험방법","시험별 절차 및 기준"],
-   ["calc","calc","업무계산","유속, 유량, 농도 환산"],
+   ["calc","calc","계산기","유속, 유량, 농도 환산"],
    ["docs/manual","wrench","장비 매뉴얼","측정기기별 매뉴얼"],
    ["docs","book","업무자료","법령 및 업무 매뉴얼"]].forEach(m => {
     h += '<a class="card menu-card" href="#/'+m[0]+'"><div class="ico">'+ic(m[1])+'</div><b>'+m[2]+'</b><span>'+m[3]+'</span></a>';
@@ -618,8 +618,8 @@ function renderSearch(query){
   D.prep.forEach(k => k.items.forEach(it => {
     if(hit(it.text) || hit(it.sub)) res.push({ icon:"package", t:it.text, s:"준비물 · "+k.name, href:"#/prep/"+encodeURIComponent(k.id) });
   }));
-  CALCS.forEach(c => { if(hit(c.name) || hit(c.sub)) res.push({ icon:"calc", t:c.name, s:"업무계산", href:"#/calc/"+c.id }); });
-  if(hit("등속흡인 시뮬레이터 등속 노즐")) res.push({ icon:"target", t:"등속흡인 시뮬레이터", s:"업무계산 · 시뮬레이터", href:"isokinetic.html" });
+  CALCS.forEach(c => { if(hit(c.name) || hit(c.sub)) res.push({ icon:"calc", t:c.name, s:"계산기", href:"#/calc/"+c.id }); });
+  if(hit("등속흡인 시뮬레이터 등속 노즐")) res.push({ icon:"target", t:"등속흡인 시뮬레이터", s:"계산기 · 시뮬레이터", href:"isokinetic.html" });
   D.docs.forEach(cat => {
     if(hit(cat.name)) res.push({ icon:"book", t:cat.name, s:"업무자료", href:"#/docs" });
     (cat.items||[]).forEach(it => { if(hit(it.title)) res.push({ icon:"file", t:it.title, s:"업무자료 · "+cat.name, href:"#/docs" }); });
@@ -743,7 +743,7 @@ function renderMethodDetail(m){
   $("view").innerHTML = h;
 }
 
-/* ================= 업무계산 ================= */
+/* ================= 계산기 ================= */
 const num = v => { const n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) ? n : NaN; };
 const fmt = (n, d=3) => isFinite(n) ? n.toLocaleString("ko-KR", { maximumFractionDigits:d }) : "—";
 function field(id, label, unit, val, hint){
@@ -759,7 +759,7 @@ const NOTE = '<p class="note">※ 계산식은 업무 참고용입니다. 적용
 function renderCalc(sub){
   const c = CALCS.find(x => x.id === sub);
   if(!c){
-    setHeader("업무계산");
+    setHeader("계산기");
     $("view").innerHTML = '<div class="card list">'+CALCS.map(x =>
       '<a href="#/calc/'+x.id+'"><div class="ico">'+ic("calc")+'</div><div class="t"><b>'+x.name+'</b><small>'+x.sub+'</small></div>'+ic("right","chev")+'</a>'
     ).join("")+'</div>'+
