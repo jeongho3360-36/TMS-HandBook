@@ -123,9 +123,9 @@ const exprTxt = v => v == null ? "—" : typeof v === "number" ? v.toFixed(2) : 
 /* ---------- 상태 ---------- */
 const N3_LIQ = Math.max(0, NT.t3.findIndex(x => x.name === LIQ_OTHER));
 const BLANK = { mode:"law", src:"rule", fac:"", stack:"", fuel:"kero01", n3:String(N3_LIQ), proc:"", pq:"", use:"i", pol:"dust", alt:false, S:"", A:"",
-                fuelName:"", polName:"", ef:"", efu:"g/L", efSrc:"", q:"", qu:"L", h:"24", d:"365", permit:"" };
+                fuelName:"", polName:"", ef:"", efu:"g/L", efSrc:"", q:"", qu:"L", h:"24", d:"365", eff:"" };
 const EXAMPLE = Object.assign({}, BLANK, { mode:"law", src:"n3", n3:String(N3_LIQ), fac:"예시 — 허가증 검산 사례", stack:"1", fuelName:"정제연료유",
-                  pol:"dust", q:"354.2", qu:"L", h:"24", d:"180", permit:"0.3673" });
+                  pol:"dust", q:"354.2", qu:"L", h:"24", d:"180", eff:"70" });
 const loadState = () => Object.assign({}, BLANK, store.get("emisForm", {}) || {});
 const fuelOf = id => FUELS.find(f => f.id === id) || FUELS[0];
 const n3Of = i => NT.t3[+i] || NT.t3[0];
@@ -172,7 +172,7 @@ function compute(S){
   }else if(S.mode === "law" && S.src === "n3"){
     const t = n3Of(S.n3), u = noticeUnit(t.unit, false), v = parseV(t[S.pol]);
     const real = S.fuelName.trim();
-    fuelName = real ? real+" (고시 [별표 3] '"+t.name+"' 적용)" : t.name;
+    fuelName = real ? real+" (고시 [별표 3] '"+t.name+"' 적용)" : t.name; r.fuelShort = real || t.name;
     if(v == null){ r.warn.push("고시 [별표 3]의 '"+t.name+"'에는 "+polName+" 배출계수가 없습니다(원문 빈칸)."); }
     else efVal = evalV(v, S, r, null);
     efMul = u.mul; efDen = u.den; efUnitTxt = t.unit; ctx = u.ctx;
@@ -183,7 +183,7 @@ function compute(S){
     const p = procOf(S.proc);
     if(!p){ r.warn.push("고시 [별표 1·2]에서 배출시설·원료(제품)를 검색해 선택하세요."); Object.assign(r, { fuelName:"-", polName }); return r; }
     const u = noticeUnit(p.unit, true), v = parseV(p[S.pol]);
-    fuelName = p.mat+" ("+p.sub+")";
+    fuelName = p.mat+" ("+p.sub+")"; r.fuelShort = p.mat;
     if(v == null) r.warn.push("선택한 항목에는 "+polName+" 배출계수가 없습니다(원문 빈칸).");
     else efVal = v;
     if(u.noUnit) r.warn.push("이 항목의 단위는 원문에 '"+p.unit+"'로만 적혀 있어 분모 단위(ton 등)가 없습니다. 원문 확인 필요.");
@@ -201,9 +201,9 @@ function compute(S){
     r.warn.push("직접 입력한 배출계수입니다. 시행규칙 [별표 10]과 고시 [별표 1~3]에 없는 경우 고시 제6조제2호(국외 공인기관 배출계수, 예: EPA AP-42)에 해당하는지 등 적용 근거 확인 필요.");
     if(!efSrc) r.warn.push("배출계수 출처가 비어 있습니다. 적용 근거 확인 필요.");
   }
-  const q = toN(S.q), h = toN(S.h), d = toN(S.d), permit = toN(S.permit);
+  const q = toN(S.q), h = toN(S.h), d = toN(S.d), eff = toN(S.eff);
   const uf = unitFactor(S.qu, efDen, ctx);
-  Object.assign(r, { efVal, efMul, efDen, efUnitTxt, efSrc, fuelName, polName, basis, q, h, d, permit, uf });
+  Object.assign(r, { efVal, efMul, efDen, efUnitTxt, efSrc, fuelName, polName, basis, q, h, d, eff, uf });
   if(!uf){ r.warn.unshift("연료사용량 단위("+uLabel(S.qu)+"/hr)와 배출계수 단위("+efUnitTxt+")를 맞출 법령상 환산 근거가 없습니다. 같은 단위로 입력하거나 환산 근거(밀도 등)를 확인하세요."); return r; }
   if(h > 24) r.warn.push("일일 가동시간이 24시간을 넘습니다.");
   if(d > 366) r.warn.push("연간 가동일수가 366일을 넘습니다.");
@@ -214,7 +214,10 @@ function compute(S){
   r.kgpd = r.gph * h / 1000;
   r.hpy = h * d;
   r.tpy = r.gph * h * d / 1e6;
-  if(isFinite(permit)){ r.diff = r.tpy - permit; r.err = permit ? Math.abs(r.diff) / permit * 100 : NaN; }
+  if(isFinite(eff)){
+    if(eff < 0 || eff > 100) r.warn.push("방지시설 효율은 0~100% 사이로 입력하세요.");
+    else{ r.etpy = r.tpy * (1 - eff / 100); r.info.push("배출량 = 발생량 × (1 − 방지시설 효율 ÷ 100). 효율은 고시 제2조제2호에 따라 해당 시설 설치 시 제시된 설계효율을 기준으로 합니다."); }
+  }
   r.ok = isFinite(r.tpy);
   return r;
 }
@@ -230,10 +233,7 @@ function processLines(S, r){
   L.push("2) 일일 발생량 = "+fmtN(r.gph, 4)+" g/hr × "+fmtN(r.h, 4)+" hr ÷ 1,000 = "+fmtN(r.kgpd, 4)+" kg/day");
   L.push("3) 연간 가동시간 = "+fmtN(r.h, 4)+" hr × "+fmtN(r.d, 4)+" 일 = "+fmtN(r.hpy, 4)+" hr/yr");
   L.push("4) 연간 발생량 = "+fmtN(r.gph, 4)+" g/hr × "+fmtN(r.h, 4)+" hr × "+fmtN(r.d, 4)+" 일 ÷ 1,000,000 = "+fmtN(r.tpy, 4)+" ton/yr");
-  if(isFinite(r.permit)){
-    L.push("5) 허가증 대비 차이 = "+fmtN(r.tpy, 4)+" − "+fmtN(r.permit, 4)+" = "+signed(r.diff, 4)+" ton/yr");
-    L.push("6) 오차율 = |"+signed(r.diff, 4)+"| ÷ "+fmtN(r.permit, 4)+" × 100 = "+fmtN(r.err, 4)+" %");
-  }
+  if(isFinite(r.etpy)) L.push("5) 연간 배출량 = "+fmtN(r.tpy, 4)+" ton/yr × (1 − "+fmtN(r.eff, 4)+" ÷ 100) = "+fmtN(r.etpy, 4)+" ton/yr");
   return L;
 }
 function processText(S, r){
@@ -254,7 +254,7 @@ function opinionText(S, r){
       "배출계수 "+fmtN(r.efVal, 4)+" "+r.efUnitTxt+", 일일 조업시간 "+fmtN(r.h, 4)+"시간, 연간 가동일수 "+fmtN(r.d, 4)+"일",
     " ○ 산정 결과: 시간당 발생량 "+fmtN(r.gph, 4)+" g/hr, 연간 발생량 "+fmtN(r.tpy, 4)+" ton/yr"
   ];
-  if(isFinite(r.permit)) t.push(" ○ 허가증 비교: 허가증상 연간 발생량 "+fmtN(r.permit, 4)+" ton/yr 대비 "+signed(r.diff, 4)+" ton/yr 차이(오차율 "+fmtN(r.err, 4)+"%)");
+  if(isFinite(r.etpy)) t.push(" ○ 배출량: 방지시설 효율 "+fmtN(r.eff, 4)+"% 적용 시 연간 배출량 "+fmtN(r.etpy, 4)+" ton/yr");
   t.push(" ○ 배출계수 출처: "+(r.efSrc || "미입력"));
   if(S.mode !== "law") t.push(" ※ 배출계수는 직접 입력값으로, 적용 근거 확인이 필요함");
   r.warn.filter(w => !/^직접 입력한 배출계수/.test(w)).forEach(w => t.push(" ※ "+w));
@@ -330,6 +330,32 @@ function procHits(q){
   return NT.proc.map((p, i) => [p, i]).filter(([p]) => { const s = (p.mat+" "+p.sub+" "+p.fac+" "+p.unit).toLowerCase(); return words.every(w => s.includes(w)); });
 }
 
+/* ---------- 허가증 양식 표 ---------- */
+const PT_HEAD = ["배출구","대기오염물질\n종류","연료 및 원료\n사용량","배출계수","발생량\n(톤/년)","배출량\n(톤/년)","방지시설\n효율(%)"];
+const hd = (x, br) => esc(x).replace(/\n/g, br);
+function ptRow(S, r){
+  const fuel = r.fuelShort || r.fuelName;
+  return [S.stack.trim() || "-", r.polName, [fuel, fmtN(r.q, 4)+uLabel(S.qu)+"/hr"], fmtN(r.efVal, 4)+" "+r.efUnitTxt,
+          fmtN(r.tpy, 4), isFinite(r.etpy) ? fmtN(r.etpy, 4) : "-", isFinite(r.etpy) ? fmtN(r.eff, 4) : "-"];
+}
+function permitTable(pairs){
+  const cell = c => Array.isArray(c) ? c.map(esc).join("<br>") : esc(c);
+  return '<div class="em-tbl-wrap"><table class="em-ptbl"><thead><tr>'+PT_HEAD.map(x => '<th>'+hd(x, "<br>")+'</th>').join("")+'</tr></thead><tbody>'+
+    pairs.map(([S, r]) => '<tr>'+ptRow(S, r).map((c, i) => '<td'+(i === 4 ? ' class="em-gen"' : i === 2 ? ' class="em-fuel"' : '')+'>'+cell(c)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'+
+    '<p class="em-swipe">표가 화면보다 넓으면 옆으로 밀어서 보세요.</p>';
+}
+function copyTable(pairs){
+  const rows = pairs.map(([S, r]) => ptRow(S, r));
+  const tsv = [PT_HEAD.map(x => x.replace(/\n/g, " "))].concat(rows.map(rw => rw.map(c => Array.isArray(c) ? c.join(" ") : c))).map(rw => rw.join("\t")).join("\n");
+  const td = c => '<td style="border:1px solid #000;padding:4px 6px;text-align:center">'+(Array.isArray(c) ? c.map(esc).join("<br>") : esc(c))+'</td>';
+  const html = '<table style="border-collapse:collapse"><tr>'+PT_HEAD.map(x => '<td style="border:1px solid #000;padding:4px 6px;text-align:center;background:#eee"><b>'+hd(x, "<br>")+'</b></td>').join("")+'</tr>'+
+    rows.map(rw => '<tr>'+rw.map(td).join("")+'</tr>').join("")+'</table>';
+  if(navigator.clipboard && window.isSecureContext && window.ClipboardItem){
+    navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type:"text/html" }), "text/plain": new Blob([tsv], { type:"text/plain" }) })])
+      .then(() => toast("표를 복사했습니다"), () => copyText(tsv, "표를 복사했습니다 (텍스트)"));
+  }else copyText(tsv, "표를 복사했습니다 (텍스트)");
+}
+
 /* ---------- 화면 ---------- */
 CALC_UI.emis = function(){
   let S = loadState(), tblTab = "rule", tblUse = "i";
@@ -393,9 +419,10 @@ CALC_UI.emis = function(){
     h += '<div class="card calc-sec"><h3>사용량 · 가동조건</h3><div class="grid-in">'+
          numF("e_q",qLabel,S.q,"/hr")+selF("e_qu","사용량 단위",qUnits.map(u => [u, uLabel(u)+"/hr"]),S.qu)+
          numF("e_h","일일 가동시간",S.h,"hr")+numF("e_d","연간 가동일수",S.d,"일")+'</div>'+
-         '<div style="margin-top:8px">'+numF("e_permit","허가증상 연간 발생량 (선택)",S.permit,"ton/yr")+'</div></div>';
+         '<div style="margin-top:8px">'+numF("e_eff","방지시설 효율 (선택 · 설계효율)",S.eff,"%")+'</div></div>';
 
     h += '<div class="card calc-sec result" id="emOut"></div>';
+    h += '<div class="card calc-sec" id="emTable"></div>';
     h += '<div id="emWarn"></div>';
     h += '<div class="btn-line em-btns"><button class="btn" id="emCopyCalc">'+ic("clip")+'계산 과정 복사</button><button class="btn" id="emCopyOp">'+ic("note")+'검토의견 복사</button></div>'+
          '<div class="btn-line em-btns" style="margin-bottom:var(--gap)"><button class="btn" id="emSave">'+ic("download")+'이력 저장</button><button class="btn" id="emEx">'+ic("file")+'예시 불러오기</button><button class="btn" id="emReset">'+ic("reset")+'초기화</button></div>';
@@ -452,14 +479,12 @@ CALC_UI.emis = function(){
       ["일일 발생량", ok ? fmtN(r.kgpd, 4)+" kg/day" : "—"],
       ["연간 가동시간", isFinite(r.hpy) ? fmtN(r.hpy, 4)+" hr/yr" : "—"]
     ];
-    if(isFinite(r.permit)){
-      rows.push(["허가증상 발생량", fmtN(r.permit, 4)+" ton/yr"]);
-      rows.push(["허가증 대비 차이", ok ? signed(r.diff, 4)+" ton/yr" : "—"]);
-      rows.push(["오차율", ok && isFinite(r.err) ? fmtN(r.err, 4)+" %" : "—"]);
-    }
+    if(isFinite(r.etpy)) rows.push(["연간 배출량 (효율 "+fmtN(r.eff, 4)+"%)", fmtN(r.etpy, 4)+" ton/yr"]);
     $("emOut").innerHTML = '<h3>연간 발생량</h3><div class="res-main">'+(ok ? fmtN(r.tpy, 4) : "—")+'<small>ton/yr</small></div>'+
-      '<div class="res-sub">'+rows.map(x => '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("")+'</div>'+
-      (isFinite(r.permit) && ok ? '<p class="em-nojudge">차이와 오차율은 비교용 수치이며, 적합·부적합 판정 기준이 아닙니다.</p>' : '');
+      '<div class="res-sub">'+rows.map(x => '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("")+'</div>';
+    $("emTable").innerHTML = '<h3>허가증 양식</h3>'+(ok ? permitTable([[S, r]]) : '<div class="empty" style="margin:0">입력값을 채우면 표가 만들어집니다.</div>')+
+      (ok ? '<div class="btn-line"><button class="btn" id="emCopyTbl">'+ic("clip")+'표 복사 (한글 붙여넣기)</button></div>' : '');
+    if($("emCopyTbl")) $("emCopyTbl").onclick = () => copyTable([[S, r]]);
     $("emWarn").innerHTML =
       (r.warn.length ? '<div class="card em-warn"><b>'+ic("alert")+'확인 필요</b><ul>'+r.warn.map(w => '<li>'+esc(w)+'</li>').join("")+'</ul></div>' : '')+
       (r.info.length ? '<div class="card em-info"><ul>'+r.info.map(w => '<li>'+esc(w)+'</li>').join("")+'</ul></div>' : '');
@@ -497,10 +522,14 @@ CALC_UI.emis = function(){
 
   const drawHist = () => {
     const list = store.get("emisHist", []) || [];
+    const pairs = list.map(x => { const st = Object.assign({}, BLANK, x.state); return [st, compute(st)]; }).filter(x => x[1].ok);
     $("emHist").innerHTML = !list.length ? '<div class="empty" style="margin:0">저장한 산정 이력이 없습니다.</div>' :
+      (pairs.length ? '<p class="note" style="padding:0;margin:4px 0 6px">저장한 배출구를 허가증 양식으로 모아 봅니다.</p>'+permitTable(pairs)+
+        '<div class="btn-line" style="margin-bottom:10px"><button class="btn" id="emCopyHist">'+ic("clip")+'이력 표 전체 복사</button></div>' : '')+
       list.map(x => '<div class="em-hrow"><div class="t"><b>'+esc(x.state.fac || "(시설명 없음)")+(x.state.stack ? ' · 배출구 '+esc(x.state.stack) : '')+'</b>'+
         '<small>'+esc(x.fuel)+' · '+esc(x.pol)+' · '+fmtN(x.tpy, 4)+' ton/yr · '+esc(x.at.slice(0,10))+'</small></div>'+
         '<button class="em-hb" data-load="'+x.id+'">불러오기</button><button class="em-hb del" data-del="'+x.id+'">삭제</button></div>').join("");
+    if($("emCopyHist")) $("emCopyHist").onclick = () => copyTable(pairs);
     $("emHist").querySelectorAll("[data-load]").forEach(b => b.onclick = () => {
       const it = list.find(x => x.id === b.dataset.load); if(!it) return;
       S = Object.assign({}, BLANK, it.state); save(); draw(); window.scrollTo(0, 0); toast("이력을 불러왔습니다");
@@ -540,7 +569,13 @@ st.textContent = `
 .em-pick b{ display:block; font-size:15px; margin-top:4px; }
 .em-pick small{ display:block; font-size:12px; color:var(--muted); line-height:1.45; }
 .em-pvals{ font-size:13px; margin-top:6px; font-variant-numeric:tabular-nums; }
-.em-nojudge{ font-size:12px; opacity:.7; margin:8px 0 0; }
+.em-ptbl{ width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.em-ptbl th,.em-ptbl td{ border:1px solid var(--line); padding:7px 5px; text-align:center; vertical-align:middle; line-height:1.35; white-space:nowrap; }
+.em-ptbl td.em-fuel{ white-space:normal; min-width:84px; }
+.em-ptbl th{ background:var(--bg); font-size:11.5px; font-weight:700; color:var(--muted); }
+.em-swipe{ font-size:11.5px; color:var(--muted); margin:6px 2px 0; }
+@media (min-width:600px){ .em-swipe{ display:none; } }
+.em-ptbl td.em-gen{ font-weight:800; color:var(--blue); }
 .em-warn,.em-info{ padding:12px 14px; margin-bottom:var(--gap); font-size:13.5px; line-height:1.5; }
 .em-warn{ background:#FFF6E5; border-color:#F2D29B; color:#7A4A00; }
 :root[data-theme="dark"] .em-warn{ background:#33270F; border-color:#5C4518; color:#F5CF8A; }
