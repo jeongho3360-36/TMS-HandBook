@@ -291,6 +291,17 @@ b.k,.acc b,.item b{ color:var(--text); }
 .crow:last-child{ border-bottom:none; }
 .crow .tx b{ display:block; font-weight:700; font-size:14.5px; }
 .crow .tx small{ display:block; font-size:12.5px; color:var(--muted); }
+.crow .tx small b{ display:inline; font-size:inherit; font-weight:700; color:var(--text); }
+.crow.done .tx > b{ text-decoration:line-through; color:var(--muted); }
+.crow .more{ margin-left:auto; flex:0 0 auto; width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--muted); display:grid; place-items:center; cursor:pointer; }
+.crow .more svg.i{ width:18px; height:18px; transition:transform .15s; }
+.crow.open .more svg.i{ transform:rotate(180deg); }
+.crow .tx{ flex:1; min-width:0; }
+.cdetail{ margin:0; padding:2px 14px 12px 48px; border-bottom:1px solid var(--line); font-size:13.5px; color:var(--text); background:var(--bg); }
+.cdetail ul{ margin:0; padding:8px 0 0 16px; }
+.cdetail li{ margin:5px 0; line-height:1.45; }
+.card.list > .cdetail:last-child{ border-bottom:none; }
+.src-note{ font-size:12px; color:var(--muted); margin:10px 2px 0; }
 .crow.done .box{ background:var(--green); border-color:var(--green); }
 .crow.done .box svg.i{ opacity:1; }
 .crow.done .tx b{ text-decoration:line-through; color:var(--muted); }
@@ -462,6 +473,29 @@ function prepTotals(kinds){
   kinds.forEach(k => { const c = checksOf(k.id); total += k.items.length; done += k.items.filter((_, i) => c[i]).length; });
   return { done, total, pct: total ? Math.round(done/total*100) : 0 };
 }
+/* 목록형(서류) 체크리스트: 묶음(group) · 펼침(detail) */
+function docListHTML(k, c){
+  let h = "", g = null;
+  k.items.forEach((it, i) => {
+    if(it.group !== g){ if(g !== null) h += '</div>'; g = it.group; h += '<div class="group-label">'+esc(g || k.name)+'</div><div class="card list">'; }
+    const det = it.detail && it.detail.length;
+    h += '<div class="crow'+(c[i] ? " done" : "")+'" data-k="'+esc(k.id)+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'"><span class="box">'+ic("check")+'</span>'+
+         '<span class="tx"><b>'+esc(it.text)+'</b>'+(it.sub ? '<small>'+it.sub+'</small>' : '')+'</span>'+
+         (det ? '<button class="more" aria-label="자세히" aria-expanded="false">'+ic("down")+'</button>' : '')+'</div>'+
+         (det ? '<div class="cdetail" hidden><ul>'+it.detail.map(x => '<li>'+x+'</li>').join("")+'</ul></div>' : '');
+  });
+  if(g !== null) h += '</div>';
+  if(k.source) h += '<p class="src-note">출처: '+esc(k.source)+'</p>';
+  return h;
+}
+function bindDetailToggles(root){
+  root.querySelectorAll(".crow .more").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation();
+    const row = b.closest(".crow"), d = row.nextElementSibling, open = d.hidden;
+    d.hidden = !open; row.classList.toggle("open", open); b.setAttribute("aria-expanded", open);
+  }));
+  root.querySelectorAll(".crow .more").forEach(b => b.addEventListener("keydown", e => e.stopPropagation()));
+}
 const barHTML = t => '<div class="bar'+(t.total && t.done === t.total ? ' full' : '')+'"><span style="width:'+t.pct+'%"></span></div>';
 
 /* ---------- 계산기 목록 ---------- */
@@ -617,8 +651,11 @@ function renderPrep(sub){
   if(!cur.ready || !cur.items.length){
     h += '<div class="card soon"><div class="ico">'+ic("package")+'</div><b class="k">'+esc(cur.name)+'</b> 준비물은 아직 준비 중입니다.<br><span style="font-size:13px">data.js의 prep 항목에 내용을 넣으면 표시됩니다.</span></div>';
   }else{
-    h += '<div class="card prog" id="prog"></div><div class="items">';
+    h += '<div class="card prog" id="prog"></div>';
     const c = checksOf(cur.id);
+    if(cur.layout === "list") h += docListHTML(cur, c);
+    else{
+    h += '<div class="items">';
     cur.items.forEach((it, i) => {
       h += '<div class="card item'+(c[i] ? " done" : "")+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'">'+
              '<div class="head"><span class="box">'+ic("check")+'</span><span><span class="name">'+esc(it.text)+'</span>'+
@@ -627,8 +664,10 @@ function renderPrep(sub){
            '</div>';
     });
     h += '</div>';
+    }
   }
   $("view").innerHTML = h;
+  bindDetailToggles($("view"));
 
   $("view").querySelectorAll(".chip").forEach(b => b.onclick = () => { location.hash = "#/prep/"+encodeURIComponent(b.dataset.k); });
   $("view").querySelectorAll("img[data-ph]").forEach(img => img.addEventListener("error", () => {
@@ -640,7 +679,7 @@ function renderPrep(sub){
   const drawProg = () => {
     const t = prepTotals([cur]);
     $("prog").innerHTML =
-      '<div class="count"><span><b>'+esc(cur.name)+'</b> 준비물 <b>'+t.done+'</b> / '+t.total+'</span>'+
+      '<div class="count"><span><b>'+esc(cur.name)+'</b> '+(cur.layout === "list" ? "확인" : "준비물")+' <b>'+t.done+'</b> / '+t.total+'</span>'+
       (t.done === t.total ? '<span class="ok">준비 완료</span>' : '<span>'+t.pct+'%</span>')+'</div>'+barHTML(t)+
       '<button class="reset" id="resetBtn">'+ic("reset")+'체크리스트 초기화</button>';
     $("resetBtn").onclick = () => {
@@ -655,7 +694,7 @@ function renderPrep(sub){
     el.classList.toggle("done", on); el.setAttribute("aria-checked", on);
     drawProg();
   };
-  $("view").querySelectorAll(".item").forEach(el => {
+  $("view").querySelectorAll(".item, .crow").forEach(el => {
     el.addEventListener("click", () => toggle(el));
     el.addEventListener("keydown", e => { if(e.key === " " || e.key === "Enter"){ e.preventDefault(); toggle(el); } });
   });
@@ -1063,7 +1102,7 @@ function tripMeasureIds(t){
   return own.length ? own : tripAutoMeasures(t);
 }
 function tripPrepKinds(t){
-  const ids = [];
+  const ids = [...(typeOf(t.work_type).prep || [])];
   tripMeasureIds(t).forEach(m => { const mi = MEASURES.find(x => x.id === m); if(mi && mi.prep && !ids.includes(mi.prep)) ids.push(mi.prep); });
   return ids.map(id => D.prep.find(k => k.id === id)).filter(k => k && k.ready && k.items.length);
 }
@@ -1210,6 +1249,7 @@ function renderTripDetail(t){
     h += '<div class="card prog" id="tProg"></div>';
     kinds.forEach(k => {
       const c = (t.checklist || {})[k.id] || {};
+      if(k.layout === "list"){ h += '<div class="group-label" style="color:var(--text);font-size:14px">'+esc(k.name)+'</div>'+docListHTML(k, c); return; }
       h += '<div class="group-label">'+esc(k.name)+'</div><div class="card list">'+k.items.map((it, i) =>
         '<div class="crow'+(c[i] ? " done" : "")+'" data-k="'+esc(k.id)+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'"><span class="box">'+ic("check")+'</span>'+
         '<span class="tx"><b>'+esc(it.text)+'</b>'+(it.sub ? '<small>'+esc(it.sub)+'</small>' : '')+'</span></div>').join("")+'</div>';
@@ -1225,6 +1265,7 @@ function renderTripDetail(t){
        '<textarea class="memo" id="tMemo" placeholder="현장 특이사항, 담당자 연락, 측정 결과 메모 등">'+esc(t.memo||"")+'</textarea><div class="saved" id="tSaved"></div>';
   h += '<div class="actions"><button class="btn" id="tEdit">'+ic("pencil")+'수정</button><button class="btn danger" id="tDel">'+ic("trash")+'삭제</button></div>';
   $("view").innerHTML = h;
+  bindDetailToggles($("view"));
 
   onSeg("stSeg", v => { t.status = v; TripStore.save(t); renderTripDetail(t); toast("상태를 '"+statusName(v)+"'(으)로 바꿨습니다"); });
   const drawProg = () => {
