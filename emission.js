@@ -1,7 +1,7 @@
 /* =====================================================================
    TMS업무수첩 — 대기오염물질 발생량 산정 (독립 모듈)
    - index.html의 계산기 목록(CALCS · CALC_UI)에 스스로 등록합니다.
-   - 저장 키: stk_emisForm(입력값), stk_emisHist(산정 이력). 다른 기능의 데이터는 건드리지 않습니다.
+   - 저장 키: stk_emisForm(입력값). 다른 기능의 데이터는 건드리지 않습니다.
    - 고시 배출계수 데이터는 emission-factors.js (원문에서 자동 추출)
 
    근거 (국가법령정보센터 원문 확인: 2026. 12. 15.)
@@ -344,18 +344,6 @@ function permitTable(pairs){
     pairs.map(([S, r]) => '<tr>'+ptRow(S, r).map((c, i) => '<td'+(i === 4 ? ' class="em-gen"' : i === 2 ? ' class="em-fuel"' : '')+'>'+cell(c)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'+
     '<p class="em-swipe">표가 화면보다 넓으면 옆으로 밀어서 보세요.</p>';
 }
-function copyTable(pairs){
-  const rows = pairs.map(([S, r]) => ptRow(S, r));
-  const tsv = [PT_HEAD.map(x => x.replace(/\n/g, " "))].concat(rows.map(rw => rw.map(c => Array.isArray(c) ? c.join(" ") : c))).map(rw => rw.join("\t")).join("\n");
-  const td = c => '<td style="border:1px solid #000;padding:4px 6px;text-align:center">'+(Array.isArray(c) ? c.map(esc).join("<br>") : esc(c))+'</td>';
-  const html = '<table style="border-collapse:collapse"><tr>'+PT_HEAD.map(x => '<td style="border:1px solid #000;padding:4px 6px;text-align:center;background:#eee"><b>'+hd(x, "<br>")+'</b></td>').join("")+'</tr>'+
-    rows.map(rw => '<tr>'+rw.map(td).join("")+'</tr>').join("")+'</table>';
-  if(navigator.clipboard && window.isSecureContext && window.ClipboardItem){
-    navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type:"text/html" }), "text/plain": new Blob([tsv], { type:"text/plain" }) })])
-      .then(() => toast("표를 복사했습니다"), () => copyText(tsv, "표를 복사했습니다 (텍스트)"));
-  }else copyText(tsv, "표를 복사했습니다 (텍스트)");
-}
-
 /* ---------- 화면 ---------- */
 CALC_UI.emis = function(){
   let S = loadState(), tblTab = "rule", tblUse = "i";
@@ -425,7 +413,7 @@ CALC_UI.emis = function(){
     h += '<div class="card calc-sec" id="emTable"></div>';
     h += '<div id="emWarn"></div>';
     h += '<div class="btn-line em-btns"><button class="btn" id="emCopyCalc">'+ic("clip")+'계산 과정 복사</button><button class="btn" id="emCopyOp">'+ic("note")+'검토의견 복사</button></div>'+
-         '<div class="btn-line em-btns" style="margin-bottom:var(--gap)"><button class="btn" id="emSave">'+ic("download")+'이력 저장</button><button class="btn" id="emEx">'+ic("file")+'예시 불러오기</button><button class="btn" id="emReset">'+ic("reset")+'초기화</button></div>';
+         '<div class="btn-line em-btns" style="margin-bottom:var(--gap)"><button class="btn" id="emEx">'+ic("file")+'예시 불러오기</button><button class="btn" id="emReset">'+ic("reset")+'초기화</button></div>';
 
     h += acc("sigma","계산 과정",'<div class="formula em-proc" id="emProc"></div>', true);
     h += acc("note","검토의견 (한글 보고서용)",'<div class="em-op" id="emOp"></div><p class="note" style="padding:0;margin-top:8px">\'검토의견 복사\'로 복사해 한글 문서에 붙여 넣으세요. 이 화면은 적합·부적합을 판정하지 않습니다.</p>');
@@ -435,7 +423,6 @@ CALC_UI.emis = function(){
       '<li>허가증의 \'발생량\'과 \'배출량\' 칸을 혼동하지 않도록 비교 대상을 확인하세요.</li></ul>');
     h += acc("scale","법적 근거 · 원문 링크", lawBody());
     h += acc("list","배출계수표 조회",'<div id="emTbl"></div>');
-    h += acc("calendar","산정 이력",'<div id="emHist"></div>');
     h += '<p class="note">※ 계산 결과는 허가증 검토 참고용입니다. 적용 배출계수와 가동조건은 법령·고시 원문과 대조하세요.</p>';
 
     $("view").innerHTML = h;
@@ -443,7 +430,6 @@ CALC_UI.emis = function(){
     drawTbl();
     drawProcList();
     calc();
-    drawHist();
   };
 
   const drawTbl = () => {
@@ -482,9 +468,7 @@ CALC_UI.emis = function(){
     if(isFinite(r.etpy)) rows.push(["연간 배출량 (효율 "+fmtN(r.eff, 4)+"%)", fmtN(r.etpy, 4)+" ton/yr"]);
     $("emOut").innerHTML = '<h3>연간 발생량</h3><div class="res-main">'+(ok ? fmtN(r.tpy, 4) : "—")+'<small>ton/yr</small></div>'+
       '<div class="res-sub">'+rows.map(x => '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("")+'</div>';
-    $("emTable").innerHTML = '<h3>허가증 양식</h3>'+(ok ? permitTable([[S, r]]) : '<div class="empty" style="margin:0">입력값을 채우면 표가 만들어집니다.</div>')+
-      (ok ? '<div class="btn-line"><button class="btn" id="emCopyTbl">'+ic("clip")+'표 복사 (한글 붙여넣기)</button></div>' : '');
-    if($("emCopyTbl")) $("emCopyTbl").onclick = () => copyTable([[S, r]]);
+    $("emTable").innerHTML = '<h3>허가증 양식</h3>'+(ok ? permitTable([[S, r]]) : '<div class="empty" style="margin:0">입력값을 채우면 표가 만들어집니다.</div>');
     $("emWarn").innerHTML =
       (r.warn.length ? '<div class="card em-warn"><b>'+ic("alert")+'확인 필요</b><ul>'+r.warn.map(w => '<li>'+esc(w)+'</li>').join("")+'</ul></div>' : '')+
       (r.info.length ? '<div class="card em-info"><ul>'+r.info.map(w => '<li>'+esc(w)+'</li>').join("")+'</ul></div>' : '');
@@ -510,34 +494,8 @@ CALC_UI.emis = function(){
     }));
     $("emCopyCalc").onclick = () => { const r = compute(S); r.ok ? copyText(processText(S, r), "계산 과정을 복사했습니다") : toast("입력값을 먼저 채우세요"); };
     $("emCopyOp").onclick = () => { const r = compute(S); r.ok ? copyText(opinionText(S, r), "검토의견을 복사했습니다") : toast("입력값을 먼저 채우세요"); };
-    $("emSave").onclick = () => {
-      const r = compute(S); if(!r.ok){ toast("입력값을 먼저 채우세요"); return; }
-      const list = store.get("emisHist", []) || [];
-      list.unshift({ id: Date.now().toString(36), at: new Date().toISOString(), state: Object.assign({}, S), tpy: r.tpy, fuel: r.fuelName, pol: r.polName });
-      store.set("emisHist", list.slice(0, 100)); drawHist(); toast("산정 이력에 저장했습니다");
-    };
     $("emEx").onclick = () => { S = Object.assign({}, EXAMPLE); save(); draw(); toast("예시 사례를 불러왔습니다"); };
     $("emReset").onclick = () => { if(!confirm("입력값을 모두 지울까요? (저장한 이력은 그대로 둡니다)")) return; S = Object.assign({}, BLANK); resetFuelDefaults(S); save(); draw(); };
-  };
-
-  const drawHist = () => {
-    const list = store.get("emisHist", []) || [];
-    const pairs = list.map(x => { const st = Object.assign({}, BLANK, x.state); return [st, compute(st)]; }).filter(x => x[1].ok);
-    $("emHist").innerHTML = !list.length ? '<div class="empty" style="margin:0">저장한 산정 이력이 없습니다.</div>' :
-      (pairs.length ? '<p class="note" style="padding:0;margin:4px 0 6px">저장한 배출구를 허가증 양식으로 모아 봅니다.</p>'+permitTable(pairs)+
-        '<div class="btn-line" style="margin-bottom:10px"><button class="btn" id="emCopyHist">'+ic("clip")+'이력 표 전체 복사</button></div>' : '')+
-      list.map(x => '<div class="em-hrow"><div class="t"><b>'+esc(x.state.fac || "(시설명 없음)")+(x.state.stack ? ' · 배출구 '+esc(x.state.stack) : '')+'</b>'+
-        '<small>'+esc(x.fuel)+' · '+esc(x.pol)+' · '+fmtN(x.tpy, 4)+' ton/yr · '+esc(x.at.slice(0,10))+'</small></div>'+
-        '<button class="em-hb" data-load="'+x.id+'">불러오기</button><button class="em-hb del" data-del="'+x.id+'">삭제</button></div>').join("");
-    if($("emCopyHist")) $("emCopyHist").onclick = () => copyTable(pairs);
-    $("emHist").querySelectorAll("[data-load]").forEach(b => b.onclick = () => {
-      const it = list.find(x => x.id === b.dataset.load); if(!it) return;
-      S = Object.assign({}, BLANK, it.state); save(); draw(); window.scrollTo(0, 0); toast("이력을 불러왔습니다");
-    });
-    $("emHist").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-      if(!confirm("이 산정 이력을 삭제할까요?")) return;
-      store.set("emisHist", list.filter(x => x.id !== b.dataset.del)); drawHist();
-    });
   };
 
   if(S.mode === "law" && S.src === "rule" && S.S === "" && S.A === "") resetFuelDefaults(S);
@@ -603,13 +561,6 @@ st.textContent = `
 .em-tbl td{ padding:7px 4px; border-bottom:1px solid var(--line); text-align:right; vertical-align:top; }
 .em-tbl td small{ display:block; color:var(--muted); font-size:11px; }
 .em-tbl .alt{ color:var(--muted); font-size:12px; }
-.em-hrow{ display:flex; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
-.em-hrow:last-child{ border-bottom:none; }
-.em-hrow .t{ flex:1; min-width:0; }
-.em-hrow .t b{ display:block; font-size:14px; }
-.em-hrow .t small{ display:block; font-size:12px; color:var(--muted); }
-.em-hb{ height:34px; padding:0 10px; border-radius:9px; border:1px solid var(--line); background:var(--card); font-size:12.5px; font-weight:700; cursor:pointer; }
-.em-hb.del{ color:var(--red); }
 `;
 document.head.appendChild(st);
 
