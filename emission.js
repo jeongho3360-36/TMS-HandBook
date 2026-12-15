@@ -85,7 +85,7 @@ function unitFactor(u, d, ctx){
   if(u === d) return { f:1, how:"" };
   const dim = x => (x === "m³" && ctx.oilM3) ? ["liq", 1000] : QU[x];
   const [du, bu] = dim(u), [dd, bd] = dim(d);
-  if(du === dd) return { f: bu / bd, how: uLabel(u)+" → "+uLabel(d)+" (1 "+uLabel(u)+" = "+fmtN(bu / bd, 6)+" "+uLabel(d)+")" };
+  if(du === dd) return { f: bu / bd, how: uLabel(u)+" → "+uLabel(d)+" (1 "+uLabel(u)+" = "+fmtN(bu / bd, 4)+" "+uLabel(d)+")" };
   for(const [a, b, k, txt] of (ctx.bridges || [])){
     if(du === a && dd === b) return { f: bu * k / bd, how: txt+" ([별표 10] 비고 4)" };
     if(du === b && dd === a) return { f: bu / k / bd, how: txt+" ([별표 10] 비고 4)" };
@@ -110,7 +110,7 @@ function noticeUnit(unit, isProc){
 const toN = v => { const s = String(v ?? "").replace(/,/g, "").trim(); if(s === "") return NaN; const n = Number(s); return isFinite(n) ? n : NaN; };
 /* 표시할 때만 자릿수 처리 (중간 계산값은 반올림하지 않음) */
 const fmtN = (n, d) => isFinite(n) ? n.toLocaleString("ko-KR", { maximumFractionDigits:d }) : "—";
-const signed = (n, d) => isFinite(n) ? (n > 0 ? "+" : n < 0 ? "−" : "")+fmtN(Math.abs(n), d) : "—";
+const signed = (n, d) => { if(!isFinite(n)) return "—"; const a = Math.abs(n), shown = Number(a.toFixed(d)); return (shown === 0 ? "" : n > 0 ? "+" : "−")+fmtN(a, d); };
 /* 계수 값: 숫자 · {k,x,add} · 원문 문자열("0.24", "17.0S", "5.0A") */
 function parseV(v){
   if(v == null || v === "") return null;
@@ -221,18 +221,18 @@ function compute(S){
 
 /* ---------- 문장 만들기 (복사용) ---------- */
 function processLines(S, r){
-  const qu = uLabel(S.qu)+"/hr", den = uLabel(r.efDen)+"/hr", efVal = fmtN(r.efVal, 6)+" "+r.efUnitTxt;
+  const qu = uLabel(S.qu)+"/hr", den = uLabel(r.efDen)+"/hr", efVal = fmtN(r.efVal, 4)+" "+r.efUnitTxt;
   const L = [];
-  if(r.uf && r.uf.f !== 1) L.push("0) 사용량 단위 환산 = "+fmtN(r.q, 6)+" "+qu+" × "+fmtN(r.uf.f, 6)+" = "+fmtN(r.qConv, 6)+" "+den+"  ["+r.uf.how+"]");
+  if(r.uf && r.uf.f !== 1) L.push("0) 사용량 단위 환산 = "+fmtN(r.q, 4)+" "+qu+" × "+fmtN(r.uf.f, 4)+" = "+fmtN(r.qConv, 4)+" "+den+"  ["+r.uf.how+"]");
   if(r.efExpr) L.push("·) 배출계수 = "+r.efExpr+" = "+efVal);
-  if(r.efMul === 1000) L.push("·) 단위 맞춤: "+efVal+" = "+fmtN(r.efVal * 1000, 6)+" g/"+uLabel(r.efDen)+" (1 kg = 1,000 g)");
-  L.push("1) 시간당 발생량 = "+fmtN(r.efVal * r.efMul, 6)+" g/"+uLabel(r.efDen)+" × "+fmtN(r.qConv, 6)+" "+den+" = "+fmtN(r.gph, 6)+" g/hr ("+fmtN(r.kgph, 9)+" kg/hr)");
-  L.push("2) 일일 발생량 = "+fmtN(r.gph, 6)+" g/hr × "+fmtN(r.h, 4)+" hr ÷ 1,000 = "+fmtN(r.kgpd, 6)+" kg/day");
+  if(r.efMul === 1000) L.push("·) 단위 맞춤: "+efVal+" = "+fmtN(r.efVal * 1000, 4)+" g/"+uLabel(r.efDen)+" (1 kg = 1,000 g)");
+  L.push("1) 시간당 발생량 = "+fmtN(r.efVal * r.efMul, 4)+" g/"+uLabel(r.efDen)+" × "+fmtN(r.qConv, 4)+" "+den+" = "+fmtN(r.gph, 4)+" g/hr ("+fmtN(r.kgph, 4)+" kg/hr)");
+  L.push("2) 일일 발생량 = "+fmtN(r.gph, 4)+" g/hr × "+fmtN(r.h, 4)+" hr ÷ 1,000 = "+fmtN(r.kgpd, 4)+" kg/day");
   L.push("3) 연간 가동시간 = "+fmtN(r.h, 4)+" hr × "+fmtN(r.d, 4)+" 일 = "+fmtN(r.hpy, 4)+" hr/yr");
-  L.push("4) 연간 발생량 = "+fmtN(r.gph, 6)+" g/hr × "+fmtN(r.h, 4)+" hr × "+fmtN(r.d, 4)+" 일 ÷ 1,000,000 = "+fmtN(r.tpy, 8)+" ton/yr");
+  L.push("4) 연간 발생량 = "+fmtN(r.gph, 4)+" g/hr × "+fmtN(r.h, 4)+" hr × "+fmtN(r.d, 4)+" 일 ÷ 1,000,000 = "+fmtN(r.tpy, 4)+" ton/yr");
   if(isFinite(r.permit)){
-    L.push("5) 허가증 대비 차이 = "+fmtN(r.tpy, 8)+" − "+fmtN(r.permit, 8)+" = "+signed(r.diff, 8)+" ton/yr");
-    L.push("6) 오차율 = |"+signed(r.diff, 8)+"| ÷ "+fmtN(r.permit, 8)+" × 100 = "+fmtN(r.err, 4)+" %");
+    L.push("5) 허가증 대비 차이 = "+fmtN(r.tpy, 4)+" − "+fmtN(r.permit, 4)+" = "+signed(r.diff, 4)+" ton/yr");
+    L.push("6) 오차율 = |"+signed(r.diff, 4)+"| ÷ "+fmtN(r.permit, 4)+" × 100 = "+fmtN(r.err, 4)+" %");
   }
   return L;
 }
@@ -240,8 +240,8 @@ function processText(S, r){
   return ["[대기오염물질 발생량 산정]",
     "배출시설: "+(S.fac.trim() || "-")+" / 배출구: "+(S.stack.trim() || "-"),
     "사용연료(원료): "+r.fuelName+" / 오염물질: "+r.polName,
-    "배출계수: "+fmtN(r.efVal, 6)+" "+r.efUnitTxt+" (출처: "+(r.efSrc || "미입력 — 확인 필요")+")",
-    "시간당 최대 사용량: "+fmtN(r.q, 6)+" "+uLabel(S.qu)+"/hr",
+    "배출계수: "+fmtN(r.efVal, 4)+" "+r.efUnitTxt+" (출처: "+(r.efSrc || "미입력 — 확인 필요")+")",
+    "시간당 최대 사용량: "+fmtN(r.q, 4)+" "+uLabel(S.qu)+"/hr",
     "일일 가동시간: "+fmtN(r.h, 4)+" hr / 연간 가동일수: "+fmtN(r.d, 4)+" 일",
     ""].concat(processLines(S, r), ["", "산정 근거: "+r.basis]).join("\n");
 }
@@ -250,11 +250,11 @@ function opinionText(S, r){
   const t = [
     "□ 대기오염물질 발생량 검토 — "+name,
     " ○ 산정 근거: "+r.basis,
-    " ○ 산정 조건: 사용연료(원료) "+r.fuelName+", 오염물질 "+r.polName+", 시간당 최대 사용량 "+fmtN(r.q, 6)+" "+uLabel(S.qu)+"/hr, "+
-      "배출계수 "+fmtN(r.efVal, 6)+" "+r.efUnitTxt+", 일일 조업시간 "+fmtN(r.h, 4)+"시간, 연간 가동일수 "+fmtN(r.d, 4)+"일",
-    " ○ 산정 결과: 시간당 발생량 "+fmtN(r.gph, 6)+" g/hr, 연간 발생량 "+fmtN(r.tpy, 8)+" ton/yr"
+    " ○ 산정 조건: 사용연료(원료) "+r.fuelName+", 오염물질 "+r.polName+", 시간당 최대 사용량 "+fmtN(r.q, 4)+" "+uLabel(S.qu)+"/hr, "+
+      "배출계수 "+fmtN(r.efVal, 4)+" "+r.efUnitTxt+", 일일 조업시간 "+fmtN(r.h, 4)+"시간, 연간 가동일수 "+fmtN(r.d, 4)+"일",
+    " ○ 산정 결과: 시간당 발생량 "+fmtN(r.gph, 4)+" g/hr, 연간 발생량 "+fmtN(r.tpy, 4)+" ton/yr"
   ];
-  if(isFinite(r.permit)) t.push(" ○ 허가증 비교: 허가증상 연간 발생량 "+fmtN(r.permit, 8)+" ton/yr 대비 "+signed(r.diff, 8)+" ton/yr 차이(오차율 "+fmtN(r.err, 4)+"%)");
+  if(isFinite(r.permit)) t.push(" ○ 허가증 비교: 허가증상 연간 발생량 "+fmtN(r.permit, 4)+" ton/yr 대비 "+signed(r.diff, 4)+" ton/yr 차이(오차율 "+fmtN(r.err, 4)+"%)");
   t.push(" ○ 배출계수 출처: "+(r.efSrc || "미입력"));
   if(S.mode !== "law") t.push(" ※ 배출계수는 직접 입력값으로, 적용 근거 확인이 필요함");
   r.warn.filter(w => !/^직접 입력한 배출계수/.test(w)).forEach(w => t.push(" ※ "+w));
@@ -442,22 +442,22 @@ CALC_UI.emis = function(){
   const calc = () => {
     const r = compute(S);
     if($("emEf")){
-      $("emEf").textContent = isFinite(r.efVal) ? fmtN(r.efVal, 6)+" "+(r.efUnitTxt || "") : "—";
+      $("emEf").textContent = isFinite(r.efVal) ? fmtN(r.efVal, 4)+" "+(r.efUnitTxt || "") : "—";
       $("emEfSrc").textContent = (r.efExpr ? r.efExpr+" · " : "")+(r.efSrc || "");
     }
     const ok = r.ok;
     const rows = [
-      ["시간당 발생량", ok ? fmtN(r.gph, 6)+" g/hr" : "—"],
-      ["", ok ? fmtN(r.kgph, 9)+" kg/hr" : "—"],
-      ["일일 발생량", ok ? fmtN(r.kgpd, 6)+" kg/day" : "—"],
+      ["시간당 발생량", ok ? fmtN(r.gph, 4)+" g/hr" : "—"],
+      ["", ok ? fmtN(r.kgph, 4)+" kg/hr" : "—"],
+      ["일일 발생량", ok ? fmtN(r.kgpd, 4)+" kg/day" : "—"],
       ["연간 가동시간", isFinite(r.hpy) ? fmtN(r.hpy, 4)+" hr/yr" : "—"]
     ];
     if(isFinite(r.permit)){
-      rows.push(["허가증상 발생량", fmtN(r.permit, 8)+" ton/yr"]);
-      rows.push(["허가증 대비 차이", ok ? signed(r.diff, 8)+" ton/yr" : "—"]);
+      rows.push(["허가증상 발생량", fmtN(r.permit, 4)+" ton/yr"]);
+      rows.push(["허가증 대비 차이", ok ? signed(r.diff, 4)+" ton/yr" : "—"]);
       rows.push(["오차율", ok && isFinite(r.err) ? fmtN(r.err, 4)+" %" : "—"]);
     }
-    $("emOut").innerHTML = '<h3>연간 발생량</h3><div class="res-main">'+(ok ? fmtN(r.tpy, 8) : "—")+'<small>ton/yr</small></div>'+
+    $("emOut").innerHTML = '<h3>연간 발생량</h3><div class="res-main">'+(ok ? fmtN(r.tpy, 4) : "—")+'<small>ton/yr</small></div>'+
       '<div class="res-sub">'+rows.map(x => '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("")+'</div>'+
       (isFinite(r.permit) && ok ? '<p class="em-nojudge">차이와 오차율은 비교용 수치이며, 적합·부적합 판정 기준이 아닙니다.</p>' : '');
     $("emWarn").innerHTML =
@@ -499,7 +499,7 @@ CALC_UI.emis = function(){
     const list = store.get("emisHist", []) || [];
     $("emHist").innerHTML = !list.length ? '<div class="empty" style="margin:0">저장한 산정 이력이 없습니다.</div>' :
       list.map(x => '<div class="em-hrow"><div class="t"><b>'+esc(x.state.fac || "(시설명 없음)")+(x.state.stack ? ' · 배출구 '+esc(x.state.stack) : '')+'</b>'+
-        '<small>'+esc(x.fuel)+' · '+esc(x.pol)+' · '+fmtN(x.tpy, 8)+' ton/yr · '+esc(x.at.slice(0,10))+'</small></div>'+
+        '<small>'+esc(x.fuel)+' · '+esc(x.pol)+' · '+fmtN(x.tpy, 4)+' ton/yr · '+esc(x.at.slice(0,10))+'</small></div>'+
         '<button class="em-hb" data-load="'+x.id+'">불러오기</button><button class="em-hb del" data-del="'+x.id+'">삭제</button></div>').join("");
     $("emHist").querySelectorAll("[data-load]").forEach(b => b.onclick = () => {
       const it = list.find(x => x.id === b.dataset.load); if(!it) return;
