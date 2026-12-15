@@ -330,20 +330,6 @@ function procHits(q){
   return NT.proc.map((p, i) => [p, i]).filter(([p]) => { const s = (p.mat+" "+p.sub+" "+p.fac+" "+p.unit).toLowerCase(); return words.every(w => s.includes(w)); });
 }
 
-/* ---------- 허가증 양식 표 ---------- */
-const PT_HEAD = ["배출구","대기오염물질\n종류","연료 및 원료\n사용량","배출계수","발생량\n(톤/년)","배출량\n(톤/년)","방지시설\n효율(%)"];
-const hd = (x, br) => esc(x).replace(/\n/g, br);
-function ptRow(S, r){
-  const fuel = r.fuelShort || r.fuelName;
-  return [S.stack.trim() || "-", r.polName, [fuel, fmtN(r.q, 4)+uLabel(S.qu)+"/hr"], fmtN(r.efVal, 4)+" "+r.efUnitTxt,
-          fmtN(r.tpy, 4), isFinite(r.etpy) ? fmtN(r.etpy, 4) : "-", isFinite(r.etpy) ? fmtN(r.eff, 4) : "-"];
-}
-function permitTable(pairs){
-  const cell = c => Array.isArray(c) ? c.map(esc).join("<br>") : esc(c);
-  return '<div class="em-tbl-wrap"><table class="em-ptbl"><thead><tr>'+PT_HEAD.map(x => '<th>'+hd(x, "<br>")+'</th>').join("")+'</tr></thead><tbody>'+
-    pairs.map(([S, r]) => '<tr>'+ptRow(S, r).map((c, i) => '<td'+(i === 4 ? ' class="em-gen"' : i === 2 ? ' class="em-fuel"' : '')+'>'+cell(c)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'+
-    '<p class="em-swipe">표가 화면보다 넓으면 옆으로 밀어서 보세요.</p>';
-}
 /* ---------- 화면 ---------- */
 CALC_UI.emis = function(){
   let S = loadState(), tblTab = "rule", tblUse = "i";
@@ -410,7 +396,6 @@ CALC_UI.emis = function(){
          '<div style="margin-top:8px">'+numF("e_eff","방지시설 효율 (선택 · 설계효율)",S.eff,"%")+'</div></div>';
 
     h += '<div class="card calc-sec result" id="emOut"></div>';
-    h += '<div class="card calc-sec" id="emTable"></div>';
     h += '<div id="emWarn"></div>';
     h += '<div class="btn-line em-btns"><button class="btn" id="emCopyCalc">'+ic("clip")+'계산 과정 복사</button><button class="btn" id="emCopyOp">'+ic("note")+'검토의견 복사</button></div>'+
          '<div class="btn-line em-btns" style="margin-bottom:var(--gap)"><button class="btn" id="emEx">'+ic("file")+'예시 불러오기</button><button class="btn" id="emReset">'+ic("reset")+'초기화</button></div>';
@@ -459,16 +444,20 @@ CALC_UI.emis = function(){
       $("emEfSrc").textContent = (r.efExpr ? r.efExpr+" · " : "")+(r.efSrc || "");
     }
     const ok = r.ok;
+    const hasE = ok && isFinite(r.etpy);
     const rows = [
+      ["방지시설 효율", hasE ? fmtN(r.eff, 4)+" %" : "미입력"],
       ["시간당 발생량", ok ? fmtN(r.gph, 4)+" g/hr" : "—"],
       ["", ok ? fmtN(r.kgph, 4)+" kg/hr" : "—"],
       ["일일 발생량", ok ? fmtN(r.kgpd, 4)+" kg/day" : "—"],
       ["연간 가동시간", isFinite(r.hpy) ? fmtN(r.hpy, 4)+" hr/yr" : "—"]
     ];
-    if(isFinite(r.etpy)) rows.push(["연간 배출량 (효율 "+fmtN(r.eff, 4)+"%)", fmtN(r.etpy, 4)+" ton/yr"]);
-    $("emOut").innerHTML = '<h3>연간 발생량</h3><div class="res-main">'+(ok ? fmtN(r.tpy, 4) : "—")+'<small>ton/yr</small></div>'+
+    if(hasE) rows.splice(3, 0, ["시간당 배출량", fmtN(r.kgph * (1 - r.eff / 100), 4)+" kg/hr"]);
+    $("emOut").innerHTML = '<div class="em-two">'+
+        '<div><h3>연간 발생량</h3><div class="res-main">'+(ok ? fmtN(r.tpy, 4) : "—")+'<small>ton/yr</small></div><span class="em-cap">방지시설 통과 전</span></div>'+
+        '<div><h3>연간 배출량</h3><div class="res-main">'+(hasE ? fmtN(r.etpy, 4) : "—")+'<small>ton/yr</small></div><span class="em-cap">'+(hasE ? "방지시설 통과 후" : "효율 입력 시 계산")+'</span></div>'+
+      '</div>'+
       '<div class="res-sub">'+rows.map(x => '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("")+'</div>';
-    $("emTable").innerHTML = '<h3>허가증 양식</h3>'+(ok ? permitTable([[S, r]]) : '<div class="empty" style="margin:0">입력값을 채우면 표가 만들어집니다.</div>');
     $("emWarn").innerHTML =
       (r.warn.length ? '<div class="card em-warn"><b>'+ic("alert")+'확인 필요</b><ul>'+r.warn.map(w => '<li>'+esc(w)+'</li>').join("")+'</ul></div>' : '')+
       (r.info.length ? '<div class="card em-info"><ul>'+r.info.map(w => '<li>'+esc(w)+'</li>').join("")+'</ul></div>' : '');
@@ -527,13 +516,11 @@ st.textContent = `
 .em-pick b{ display:block; font-size:15px; margin-top:4px; }
 .em-pick small{ display:block; font-size:12px; color:var(--muted); line-height:1.45; }
 .em-pvals{ font-size:13px; margin-top:6px; font-variant-numeric:tabular-nums; }
-.em-ptbl{ width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
-.em-ptbl th,.em-ptbl td{ border:1px solid var(--line); padding:7px 5px; text-align:center; vertical-align:middle; line-height:1.35; white-space:nowrap; }
-.em-ptbl td.em-fuel{ white-space:normal; min-width:84px; }
-.em-ptbl th{ background:var(--bg); font-size:11.5px; font-weight:700; color:var(--muted); }
-.em-swipe{ font-size:11.5px; color:var(--muted); margin:6px 2px 0; }
-@media (min-width:600px){ .em-swipe{ display:none; } }
-.em-ptbl td.em-gen{ font-weight:800; color:var(--blue); }
+.em-two{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:4px; }
+.em-two > div + div{ border-left:1px solid rgba(255,255,255,.15); padding-left:12px; }
+.em-two .res-main{ font-size:26px; }
+.em-two .res-main small{ font-size:13px; }
+.em-cap{ display:block; font-size:12px; opacity:.65; margin-top:2px; }
 .em-warn,.em-info{ padding:12px 14px; margin-bottom:var(--gap); font-size:13.5px; line-height:1.5; }
 .em-warn{ background:#FFF6E5; border-color:#F2D29B; color:#7A4A00; }
 :root[data-theme="dark"] .em-warn{ background:#33270F; border-color:#5C4518; color:#F5CF8A; }
