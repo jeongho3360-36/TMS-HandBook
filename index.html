@@ -40,7 +40,7 @@
   --green:#34C26B; --green-soft:#16301F; --red:#F26B6B; --red-soft:#3A1C1C;
   --track:#263646; --header:#0F2233; --shadow:none;
 }
-*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent; touch-action:manipulation;} /* 빠르게 두 번 눌러도 화면이 확대되지 않음 (두 손가락 확대는 그대로 가능) */
 html{ background:var(--bg); }
 body{
   margin:0; background:var(--bg); color:var(--text);

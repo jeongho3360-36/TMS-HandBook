@@ -32,7 +32,7 @@
   --ok:#3CCB74; --ok-soft:#133022; --under:#F0A14A; --under-soft:#33240F; --over:#F47272; --over-soft:#3A1A1A;
   --dust:#E0A060; --flow-off:#4D6175; --canvas:#101B27; --grid:#18273A; --nozzle:#C9D6E3; color-scheme:dark; }
 
-*{ box-sizing:border-box; }
+*{ box-sizing:border-box; touch-action:manipulation; } /* 빠르게 두 번 눌러도 화면이 확대되지 않음 */
 body{ background:var(--bg); color:var(--text); font-family:var(--font); font-size:15px; line-height:1.55; -webkit-text-size-adjust:100%; }
 button,input,select{ font:inherit; color:inherit; }
 .num,.mono{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
