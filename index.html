@@ -41,8 +41,9 @@
   --track:#263646; --header:#0F2233; --shadow:none;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; touch-action:manipulation;} /* 빠르게 두 번 눌러도 화면이 확대되지 않음 (두 손가락 확대는 그대로 가능) */
-html{ background:var(--bg); }
+html{ background:var(--bg); min-height:100%; }
 body{
+  min-height:100vh; min-height:100dvh;
   margin:0; background:var(--bg); color:var(--text);
   font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   font-size:15px; line-height:1.55; -webkit-text-size-adjust:100%;
@@ -363,7 +364,7 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
 
 /* ================= 하단 탭 바 ================= */
 .tabbar{
-  position:fixed; left:0; right:0; bottom:0; z-index:20;
+  position:fixed; left:0; right:0; bottom:0; z-index:20; transform:translateZ(0); -webkit-transform:translateZ(0);
   background:var(--card); border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom);
 }
@@ -560,7 +561,7 @@ function render(){
   $("searchSlot").innerHTML = "";
   ({ home:renderHome, trips:renderTrips, prep:renderPrep, methods:renderMethods, calc:renderCalc, docs:renderDocs })[r.tab](r.sub);
 }
-window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)); });
 
 /* ================= 홈 ================= */
 function renderHome(){
