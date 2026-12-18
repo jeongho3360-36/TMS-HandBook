@@ -377,7 +377,7 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
 /* ================= 메뉴 시트 / 알림 ================= */
 .dim{ position:fixed; inset:0; background:rgba(8,16,24,.45); z-index:30; display:none; }
 .dim.show{ display:block; }
-.sheet{ position:fixed; left:0; right:0; bottom:0; z-index:31; background:var(--card); border-radius:18px 18px 0 0; padding:8px 16px calc(20px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; transform:translateY(110%); transition:transform .2s; }
+.sheet{ position:fixed; left:0; right:0; bottom:0; z-index:31; background:var(--card); border-radius:18px 18px 0 0; padding:8px 16px calc(20px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; transform:translateY(110%); transition:transform .2s; max-height:88vh; max-height:88dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
 .sheet.show{ transform:none; }
 .sheet .grab{ width:40px; height:4px; border-radius:9px; background:var(--line); margin:4px auto 10px; }
 .sheet h2{ font-size:17px; margin:4px 0 12px; }
@@ -1079,7 +1079,6 @@ const CALC_UI = {
 const SB_URL = "https://vikglqbeksjvvbdedhdy.supabase.co";
 const SB_KEY = "sb_publishable_V9Y0gD97vj1I0CVgLuMf0A_RXaG7O0D";
 const EMAIL_DOMAIN = "@tms.local";   /* 사번을 서버가 요구하는 이메일 모양으로 바꾸는 데만 쓰는 이름입니다 (실제 메일 아님) */
-const NO_BACKUP = ["stk_auth", "stk_profile", "stk_pend", "stk_editCode"];
 const Auth = {
   get(){ return store.get("auth", null); },
   profile(){ return store.get("profile", null); },
@@ -1283,21 +1282,6 @@ const Sync = {
   }
 };
 
-/* 이 기기에 예전 방식으로 저장돼 있던 일정을 서버로 올리기 (이미 있는 일정은 건너뜀) */
-function migrateLocalTrips(){
-  Sync.unlock(() => {
-    const old = store.get("trips", []);
-    if(!Array.isArray(old) || !old.length){ toast("올릴 예전 일정이 없습니다"); return; }
-    let added = 0;
-    old.forEach(t => {
-      if(TripStore.all().some(x => x.id === t.id || sameTrip(x, t))) return;
-      TripStore.save(JSON.parse(JSON.stringify(t)), true); added++;
-    });
-    store.set("tripsMigrated", true);
-    toast(added + "건을 서버로 올렸습니다 (이미 있는 일정은 건너뜀)");
-    closeSheet(); render();
-  });
-}
 const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const TYPES = (D.tripTypes && D.tripTypes.length) ? D.tripTypes : [{ id:"etc", name:"기타 업무", color:"#78899A", methods:[] }];
@@ -1838,10 +1822,7 @@ function openSheet(){
     '<div class="row"><button class="danger" id="logoutBtn">'+ic("reset")+'로그아웃</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="syncNow">'+ic("reset")+'지금 서버와 동기화<small class="muted" style="display:block;font-weight:500">'+esc(Sync.stateText())+'</small></button></div>'+
     (Auth.isAdmin() ? '<div class="row"><button class="danger" style="color:var(--text)" id="xlsMenu">'+ic("calendar")+'엑셀 출장표 불러오기</button></div>' : '')+
-    ((Auth.isAdmin() && Array.isArray(store.get("trips", [])) && store.get("trips", []).length && !store.get("tripsMigrated", false)) ? '<div class="row"><button class="danger" style="color:var(--text)" id="migrateLocal">'+ic("upload")+'이 기기의 예전 일정을 서버로 올리기</button></div>' : '')+
-    '<div class="row"><button class="danger" style="color:var(--text)" id="backupOut">'+ic("download")+'데이터 백업 파일 저장</button></div>'+
-    '<div class="row"><button class="danger" style="color:var(--text)" id="backupIn">'+ic("upload")+'백업 파일에서 불러오기</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>'+
-    '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
+                '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
     '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">TMS업무수첩 · 사번으로 로그인 · 출장 일정과 준비물 체크는 서버에 저장되어 팀이 함께 봅니다</b></div>'+
     '<div class="ci-row"><img src="icons/keco-symbol.png" alt="" width="40" height="40"><img src="icons/keco-name.png" alt="한국환경공단 K-eco" width="120" height="36"></div>';
   onSeg("themeSeg", v => { store.set("theme", v); applyTheme(); openSheet(); });
@@ -1850,18 +1831,6 @@ function openSheet(){
     D.prep.forEach(k => store.set("check_"+k.id, {}));
     closeSheet(); render(); toast("모든 체크리스트를 초기화했습니다");
   };
-  /* 백업: 출장 일정·체크리스트·설정을 파일로 저장 / 불러오기 (기기 변경·브라우저 초기화 대비) */
-  $("backupOut").onclick = () => {
-    const data = { app:"TMS업무수첩", version:1, saved_at:new Date().toISOString(), data:{} };
-    try{ Object.keys(localStorage).filter(k => k.startsWith("stk_") && !NO_BACKUP.includes(k)).forEach(k => data.data[k] = localStorage.getItem(k)); }catch(e){}
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type:"application/json" }));
-    a.download = "TMS업무수첩-백업-" + todayStr() + ".json";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast("백업 파일을 저장했습니다");
-  };
-  $("backupIn").onclick = () => $("backupFile").click();
   if($("xlsMenu")) $("xlsMenu").onclick = () => { closeSheet(); openImportForm(); };
   $("pwBtn").onclick = () => { closeSheet(); showLogin("pw"); };
   $("logoutBtn").onclick = () => {
@@ -1870,18 +1839,6 @@ function openSheet(){
     Auth.logout().then(() => { closeSheet(); applyRole(); render(); showLogin("login"); });
   };
   $("syncNow").onclick = () => { toast("동기화 중…"); Sync.run().then(() => { openSheet(); toast(Sync.state === "ok" ? "동기화했습니다" : "서버에 연결하지 못했습니다"); }); };
-  if($("migrateLocal")) $("migrateLocal").onclick = migrateLocalTrips;
-  $("backupFile").onchange = e => {
-    const file = e.target.files[0]; if(!file) return;
-    file.text().then(txt => {
-      const obj = JSON.parse(txt);
-      if(!obj || !["TMS업무수첩","STACK TMS"].includes(obj.app) || typeof obj.data !== "object") throw new Error("형식");
-      if(!confirm("현재 이 기기의 데이터를 백업 파일 내용으로 바꿀까요?")) return;
-      Object.entries(obj.data).forEach(([k, v]) => { if(k.startsWith("stk_") && !NO_BACKUP.includes(k) && typeof v === "string") localStorage.setItem(k, v); });
-      applyTheme(); closeSheet(); render(); toast("백업을 불러왔습니다");
-    }).catch(() => toast("TMS업무수첩 백업 파일이 아닙니다"));
-    e.target.value = "";
-  };
   $("dim").classList.add("show"); $("sheet").classList.add("show");
 }
 function closeSheet(){ $("dim").classList.remove("show"); $("sheet").classList.remove("show"); }
