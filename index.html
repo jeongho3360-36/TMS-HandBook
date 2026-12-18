@@ -1046,17 +1046,165 @@ const CALC_UI = {
      work_type, stacks, measure_items[], staff, equipment, status(planned|done|canceled),
      note, memo, checklist{ 준비물종류id: { 항목번호:true } }, created_at, updated_at }
    저장 위치를 바꾸려면 TripStore 안의 4개 함수만 고치면 됩니다. */
+/* ---------- 서버(Supabase) 연동 ----------
+   일정은 서버에 한 번만 저장하고, 모든 기기가 같은 내용을 봅니다.
+   - 일정 등록·수정·삭제·엑셀 불러오기: 편집 암호를 아는 담당자만 가능
+   - 준비물 체크·메모: 누구나 가능 (출장 가는 사람끼리 공유)
+   인터넷이 없으면 이 기기에 저장해 둔 내용을 보여주고, 연결되면 자동으로 맞춥니다.
+   (공개용 키는 화면에 들어가도 안전한 키입니다. 보안은 서버의 규칙이 담당합니다.) */
+const SB_URL = "https://vikglqbeksjvvbdedhdy.supabase.co";
+const SB_KEY = "sb_publishable_V9Y0gD97vj1I0CVgLuMf0A_RXaG7O0D";
+function sbFetch(path, opt){
+  opt = opt || {};
+  return fetch(SB_URL + path, {
+    method: opt.method || "GET",
+    body: opt.body,
+    headers: Object.assign({ apikey: SB_KEY, "Content-Type": "application/json" }, opt.headers || {})
+  }).then(r => r.text().then(t => {
+    if(r.ok) return t ? JSON.parse(t) : null;
+    let m = ""; try{ m = JSON.parse(t).message; }catch(e){}
+    throw new Error(m || ("서버 오류 " + r.status));
+  }));
+}
+const stripChecks = t => { const o = Object.assign({}, t); delete o.checklist; delete o.memo; return o; };
+const checksKey = t => JSON.stringify([t.checklist || {}, t.memo || ""]);
+
+let tripCache = (() => { const v = store.get("trips_sync", []); return Array.isArray(v) ? v : []; })();
+
 const TripStore = {
-  all(){ const v = store.get("trips", []); return Array.isArray(v) ? v : []; },
-  get(id){ return this.all().find(t => t.id === id); },
-  save(t){
-    const list = this.all(), now = new Date().toISOString(), i = list.findIndex(x => x.id === t.id);
+  all(){ return tripCache; },
+  setAll(list){ tripCache = list; store.set("trips_sync", list); },
+  get(id){ return tripCache.find(t => t.id === id); },
+  /* withTrip=true 이면 일정 내용(편집 암호 필요)도 서버에 올립니다. 아니면 체크·메모만 올립니다. */
+  save(t, withTrip){
+    const list = tripCache, now = new Date().toISOString(), i = list.findIndex(x => x.id === t.id);
     t.updated_at = now;
     if(i < 0){ t.created_at = now; list.push(t); } else list[i] = t;
-    store.set("trips", list); return t;
+    this.setAll(list);
+    Sync.mark("checks", t.id);
+    if(withTrip) Sync.mark("trips", t.id);
+    Sync.run();
+    return t;
   },
-  remove(id){ store.set("trips", this.all().filter(t => t.id !== id)); }
+  remove(id){
+    this.setAll(tripCache.filter(t => t.id !== id));
+    Sync.unmark("checks", [id]); Sync.unmark("trips", [id]); Sync.mark("del", id);
+    Sync.run();
+  }
 };
+
+const Sync = {
+  busy: false, again: false, state: "idle",
+  code(){ return store.get("editCode", ""); },
+  isEditor(){ return !!this.code(); },
+  pend(){ const p = store.get("pend", {}); return { checks: p.checks || [], trips: p.trips || [], del: p.del || [] }; },
+  mark(kind, id){ const p = this.pend(); if(!p[kind].includes(id)) p[kind].push(id); store.set("pend", p); },
+  unmark(kind, ids){ const p = this.pend(); p[kind] = p[kind].filter(x => !ids.includes(x)); store.set("pend", p); },
+  lock(){ store.set("editCode", ""); },
+  /* 편집 암호 확인 후 cb 실행 (한 번 맞게 입력하면 이 기기에 기억) */
+  unlock(cb){
+    if(this.isEditor()) return cb();
+    const code = prompt("일정 편집 암호를 입력하세요 (담당자 전용)");
+    if(!code) return;
+    sbFetch("/rest/v1/rpc/save_trips", { method: "POST", body: JSON.stringify({ p_code: code, p_list: [] }) })
+      .then(() => { store.set("editCode", code); toast("편집 모드를 켰습니다"); cb(); })
+      .catch(e => toast(String(e.message).includes("암호") ? "편집 암호가 맞지 않습니다" : "서버에 연결하지 못했습니다"));
+  },
+  /* 서버에 못 올린 변경 올리기 */
+  async flush(){
+    const p = this.pend();
+    if(p.checks.length){
+      const sent = {};
+      const rows = p.checks.map(id => TripStore.get(id)).filter(Boolean).map(t => {
+        sent[t.id] = checksKey(t);
+        return { trip_id: t.id, checklist: t.checklist || {}, memo: t.memo || "", updated_at: new Date().toISOString() };
+      });
+      if(rows.length) await sbFetch("/rest/v1/trip_checks", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(rows) });
+      /* 올리는 사이에 또 바뀐 항목은 표시를 남겨 다음에 다시 올림 */
+      this.unmark("checks", p.checks.filter(id => { const t = TripStore.get(id); return !t || checksKey(t) === sent[id]; }));
+    }
+    if(p.trips.length && this.isEditor()){
+      const sent = {};
+      const list = p.trips.map(id => TripStore.get(id)).filter(Boolean).map(t => { const s = stripChecks(t); sent[t.id] = JSON.stringify(s); return s; });
+      if(list.length) await sbFetch("/rest/v1/rpc/save_trips", { method: "POST", body: JSON.stringify({ p_code: this.code(), p_list: list }) });
+      this.unmark("trips", p.trips.filter(id => { const t = TripStore.get(id); return !t || JSON.stringify(stripChecks(t)) === sent[id]; }));
+    }
+    if(p.del.length && this.isEditor()){
+      for(const id of p.del){
+        await sbFetch("/rest/v1/rpc/delete_trip", { method: "POST", body: JSON.stringify({ p_code: this.code(), p_id: id }) });
+        this.unmark("del", [id]);
+      }
+    }
+  },
+  /* 서버의 최신 일정 받아오기 */
+  async pull(){
+    const [rows, checks] = await Promise.all([
+      sbFetch("/rest/v1/trips?select=id,data"),
+      sbFetch("/rest/v1/trip_checks?select=trip_id,checklist,memo")
+    ]);
+    const p = this.pend(), local = tripCache, cm = {}, seen = new Set(), merged = [];
+    (checks || []).forEach(c => { cm[c.trip_id] = c; });
+    (rows || []).forEach(r => {
+      if(p.del.includes(r.id)) return;
+      seen.add(r.id);
+      const lt = local.find(x => x.id === r.id);
+      const t = (p.trips.includes(r.id) && lt) ? Object.assign({}, lt) : Object.assign({}, r.data, { id: r.id });
+      if(p.checks.includes(r.id) && lt){ t.checklist = lt.checklist || {}; t.memo = lt.memo || ""; }
+      else { const c = cm[r.id]; t.checklist = (c && c.checklist) || {}; t.memo = (c && c.memo) || ""; }
+      merged.push(t);
+    });
+    p.trips.forEach(id => { if(!seen.has(id)){ const lt = local.find(x => x.id === id); if(lt) merged.push(lt); } });
+    const changed = JSON.stringify(merged) !== JSON.stringify(local);
+    if(changed) TripStore.setAll(merged);
+    return changed;
+  },
+  /* 입력 중이거나 창이 열려 있으면 화면을 새로 그리지 않음 */
+  canRerender(){
+    const a = document.activeElement;
+    if($("form").classList.contains("show") || $("sheet").classList.contains("show")) return false;
+    return !(a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT"));
+  },
+  async run(){
+    if(this.busy){ this.again = true; return; }
+    this.busy = true;
+    let flushErr = null, changed = false;
+    try{ await this.flush(); }catch(e){ flushErr = e; }
+    try{ changed = await this.pull(); this.state = flushErr ? "pending" : "ok"; }catch(e){ this.state = "offline"; }
+    if(flushErr && String(flushErr.message).includes("편집 암호")){ this.lock(); toast("편집 암호가 바뀌었습니다. 다시 입력하세요"); }
+    this.busy = false;
+    if(changed && this.canRerender()) render();
+    if(this.again){ this.again = false; this.run(); }
+  },
+  start(){
+    this.run();
+    setInterval(() => { if(!document.hidden) this.run(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if(!document.hidden) this.run(); });
+    window.addEventListener("online", () => this.run());
+  },
+  stateText(){
+    const n = this.pend().checks.length + this.pend().trips.length + this.pend().del.length;
+    if(this.state === "ok") return "서버와 같은 내용입니다";
+    if(this.state === "pending") return "서버에 올리지 못한 변경 "+n+"건이 있습니다";
+    if(this.state === "offline") return "오프라인 — 이 기기에 저장된 내용을 보여줍니다"+(n ? " (변경 "+n+"건은 연결되면 자동으로 올라갑니다)" : "");
+    return "확인 중…";
+  }
+};
+
+/* 이 기기에 예전 방식으로 저장돼 있던 일정을 서버로 올리기 (이미 있는 일정은 건너뜀) */
+function migrateLocalTrips(){
+  Sync.unlock(() => {
+    const old = store.get("trips", []);
+    if(!Array.isArray(old) || !old.length){ toast("올릴 예전 일정이 없습니다"); return; }
+    let added = 0;
+    old.forEach(t => {
+      if(TripStore.all().some(x => x.id === t.id || sameTrip(x, t))) return;
+      TripStore.save(JSON.parse(JSON.stringify(t)), true); added++;
+    });
+    store.set("tripsMigrated", true);
+    toast(added + "건을 서버로 올렸습니다 (이미 있는 일정은 건너뜀)");
+    closeSheet(); render();
+  });
+}
 const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const TYPES = (D.tripTypes && D.tripTypes.length) ? D.tripTypes : [{ id:"etc", name:"기타 업무", color:"#78899A", methods:[] }];
@@ -1268,7 +1416,7 @@ function renderTripDetail(t){
   $("view").innerHTML = h;
   bindDetailToggles($("view"));
 
-  onSeg("stSeg", v => { t.status = v; TripStore.save(t); renderTripDetail(t); toast("상태를 '"+statusName(v)+"'(으)로 바꿨습니다"); });
+  onSeg("stSeg", v => Sync.unlock(() => { t.status = v; TripStore.save(t, true); renderTripDetail(t); toast("상태를 '"+statusName(v)+"'(으)로 바꿨습니다"); }));
   const drawProg = () => {
     if(!$("tProg")) return;
     const p = tripProgress(t);
@@ -1296,14 +1444,15 @@ function renderTripDetail(t){
     memoTimer = setTimeout(() => { const cur = TripStore.get(t.id) || t; cur.memo = e.target.value; t.memo = cur.memo; TripStore.save(cur); $("tSaved").textContent = "저장됨"; }, 400);
   });
   $("tEdit").onclick = () => openTripForm(t);
-  $("tDel").onclick = () => {
+  $("tDel").onclick = () => Sync.unlock(() => {
     if(!confirm("'"+t.site_name+"' 출장 일정을 삭제할까요?\n체크리스트와 메모도 함께 지워지며 되돌릴 수 없습니다.")) return;
     TripStore.remove(t.id); toast("출장 일정을 삭제했습니다"); location.hash = "#/trips";
-  };
+  });
 }
 
 /* 등록·수정 폼 (전체 화면) */
 function openTripForm(t, presetDate){
+  if(!Sync.isEditor()) return Sync.unlock(() => openTripForm(t, presetDate));
   const isNew = !t;
   const f = t ? JSON.parse(JSON.stringify(t)) : {
     id:newId(), site_name:"", start_date:presetDate || todayStr(), end_date:presetDate || todayStr(), region:"", address:"",
@@ -1362,7 +1511,7 @@ function openTripForm(t, presetDate){
     const err = !f.site_name ? "사업장명을 입력하세요." : !f.start_date || !f.end_date ? "출장 시작일과 종료일을 입력하세요." : f.end_date < f.start_date ? "종료일이 시작일보다 빠릅니다." : "";
     if(err){ $("fErr").textContent = err; $("fErr").hidden = false; $("form").querySelector(".form-body").scrollTop = 0; return; }
     if(!isNew){ const cur = TripStore.get(f.id); if(cur){ f.memo = cur.memo; f.checklist = cur.checklist; } }
-    TripStore.save(f);
+    TripStore.save(f, true);
     close();
     toast(isNew ? "출장 일정을 등록했습니다" : "출장 일정을 수정했습니다");
     tripUI.month = f.start_date.slice(0, 7); tripUI.sel = f.start_date;
@@ -1439,6 +1588,7 @@ function parseTripRows(rows, name){
 const sameTrip = (a, b) => a.site_name === b.site_name && a.start_date === b.start_date;
 
 function openImportForm(){
+  if(!Sync.isEditor()) return Sync.unlock(() => openImportForm());
   let items = [], picked = new Set();
   const myName = store.get("myName", "");
   $("form").innerHTML =
@@ -1449,7 +1599,7 @@ function openImportForm(){
       '<button class="btn" id="iPick" style="width:100%">'+ic("upload")+'파일 선택</button><p class="note" id="iFileName" style="margin:6px 2px 0"></p></div>'+
       '<div class="ferr" id="iErr" hidden></div>'+
       '<div id="iList"></div>'+
-      '<p class="note">엑셀은 이 휴대폰 안에서만 읽고 어디로도 보내지 않습니다. 이미 등록된 출장(같은 사업장·시작일)은 날짜·내용만 갱신하고 체크리스트와 메모는 그대로 둡니다.</p>'+
+      '<p class="note">엑셀 파일은 이 기기 안에서만 읽습니다. 등록한 출장 일정은 서버에 저장되어 팀 모두가 봅니다. 이미 등록된 출장(같은 사업장·시작일)은 날짜·내용만 갱신하고 체크리스트와 메모는 그대로 둡니다.</p>'+
     '</div></div>';
   const close = () => { $("form").classList.remove("show"); document.body.style.overflow = ""; };
   const err = m => { $("iErr").textContent = m || ""; $("iErr").hidden = !m; };
@@ -1506,8 +1656,8 @@ function openImportForm(){
       const { isTrip, ...rest } = t;
       const cur = list.find(x => sameTrip(x, t));
       if(cur){ Object.assign(cur, { end_date:rest.end_date, work_type:rest.work_type, stacks:rest.stacks, staff:rest.staff, note:rest.note,
-                 measure_items: [...new Set((cur.measure_items || []).concat(rest.measure_items || []))] }); TripStore.save(cur); updated++; }
-      else { TripStore.save(Object.assign({ id:newId(), region:"", address:"", equipment:"", status:"planned", memo:"", checklist:{}, source:"excel" }, rest)); added++; }
+                 measure_items: [...new Set((cur.measure_items || []).concat(rest.measure_items || []))] }); TripStore.save(cur, true); updated++; }
+      else { TripStore.save(Object.assign({ id:newId(), region:"", address:"", equipment:"", status:"planned", memo:"", checklist:{}, source:"excel" }, rest), true); added++; }
     });
     close();
     const first = [...picked].map(i => items[i]).sort(byStart)[0];
@@ -1562,11 +1712,14 @@ function openSheet(){
   $("sheet").innerHTML =
     '<div class="grab"></div><h2>설정</h2>'+
     '<div class="row">'+ic("moon")+'<b>화면 모드</b>'+segUI("themeSeg", [["light","라이트"],["dark","다크"],["system","자동"]], mode)+'</div>'+
+    '<div class="row"><button class="danger" style="color:var(--text)" id="editMode">'+ic("pencil")+(Sync.isEditor() ? "편집 모드 끄기 (담당자 전용)" : "일정 편집 암호 입력 (담당자 전용)")+'</button></div>'+
+    '<div class="row"><button class="danger" style="color:var(--text)" id="syncNow">'+ic("reset")+'지금 서버와 동기화<small class="muted" style="display:block;font-weight:500">'+esc(Sync.stateText())+'</small></button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="xlsMenu">'+ic("calendar")+'엑셀 출장표 불러오기</button></div>'+
+    ((Array.isArray(store.get("trips", [])) && store.get("trips", []).length && !store.get("tripsMigrated", false)) ? '<div class="row"><button class="danger" style="color:var(--text)" id="migrateLocal">'+ic("upload")+'이 기기의 예전 일정을 서버로 올리기</button></div>' : '')+
     '<div class="row"><button class="danger" style="color:var(--text)" id="backupOut">'+ic("download")+'데이터 백업 파일 저장</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="backupIn">'+ic("upload")+'백업 파일에서 불러오기</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>'+
     '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
-    '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">TMS업무수첩 · 로그인 없이 사용 · 출장 일정과 체크 상태는 이 기기에만 저장됩니다</b></div>';
+    '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">TMS업무수첩 · 로그인 없이 사용 · 출장 일정과 준비물 체크는 서버에 저장되어 팀이 함께 봅니다</b></div>';
   onSeg("themeSeg", v => { store.set("theme", v); applyTheme(); openSheet(); });
   $("resetAll").onclick = () => {
     if(!confirm("모든 종류의 준비물 체크를 지울까요?")) return;
@@ -1576,7 +1729,7 @@ function openSheet(){
   /* 백업: 출장 일정·체크리스트·설정을 파일로 저장 / 불러오기 (기기 변경·브라우저 초기화 대비) */
   $("backupOut").onclick = () => {
     const data = { app:"TMS업무수첩", version:1, saved_at:new Date().toISOString(), data:{} };
-    try{ Object.keys(localStorage).filter(k => k.startsWith("stk_")).forEach(k => data.data[k] = localStorage.getItem(k)); }catch(e){}
+    try{ Object.keys(localStorage).filter(k => k.startsWith("stk_") && k !== "stk_editCode" && k !== "stk_pend").forEach(k => data.data[k] = localStorage.getItem(k)); }catch(e){}
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type:"application/json" }));
     a.download = "TMS업무수첩-백업-" + todayStr() + ".json";
@@ -1586,13 +1739,16 @@ function openSheet(){
   };
   $("backupIn").onclick = () => $("backupFile").click();
   $("xlsMenu").onclick = () => { closeSheet(); openImportForm(); };
+  $("editMode").onclick = () => { if(Sync.isEditor()){ Sync.lock(); toast("편집 모드를 껐습니다"); openSheet(); } else Sync.unlock(() => openSheet()); };
+  $("syncNow").onclick = () => { toast("동기화 중…"); Sync.run().then(() => { openSheet(); toast(Sync.state === "ok" ? "동기화했습니다" : "서버에 연결하지 못했습니다"); }); };
+  if($("migrateLocal")) $("migrateLocal").onclick = migrateLocalTrips;
   $("backupFile").onchange = e => {
     const file = e.target.files[0]; if(!file) return;
     file.text().then(txt => {
       const obj = JSON.parse(txt);
       if(!obj || !["TMS업무수첩","STACK TMS"].includes(obj.app) || typeof obj.data !== "object") throw new Error("형식");
       if(!confirm("현재 이 기기의 데이터를 백업 파일 내용으로 바꿀까요?")) return;
-      Object.entries(obj.data).forEach(([k, v]) => { if(k.startsWith("stk_") && typeof v === "string") localStorage.setItem(k, v); });
+      Object.entries(obj.data).forEach(([k, v]) => { if(k.startsWith("stk_") && k !== "stk_editCode" && k !== "stk_pend" && typeof v === "string") localStorage.setItem(k, v); });
       applyTheme(); closeSheet(); render(); toast("백업을 불러왔습니다");
     }).catch(() => toast("TMS업무수첩 백업 파일이 아닙니다"));
     e.target.value = "";
@@ -1611,6 +1767,7 @@ $("logo").innerHTML = ic("factory");
 $("menuBtn").innerHTML = ic("menu");
 $("menuBtn").onclick = openSheet;
 render();
+Sync.start();
 
 /* PWA: 홈 화면에 추가 · 오프라인 사용 */
 if("serviceWorker" in navigator && location.protocol.startsWith("http")){
