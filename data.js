@@ -199,6 +199,7 @@ window.TMS_DATA = {
     { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: ["rata", "inspection", "zerospan"], prep: ["newsite-docs"] },
     { id: "support", name: "기술지원",     color: "#EA8A1A", methods: [] },
     { id: "equip",   name: "장비점검",     color: "#16A34A", methods: ["zerospan"] },
+    { id: "leave",   name: "연휴·연가",    color: "#DC2626", methods: [] },
     { id: "etc",     name: "기타 업무",    color: "#78899A", methods: [] }
   ],
 
