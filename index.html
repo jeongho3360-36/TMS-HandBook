@@ -60,6 +60,10 @@ svg.i{ width:22px; height:22px; flex:0 0 auto; stroke:currentColor; fill:none; s
 .logo svg.i{ width:21px; height:21px; }
 .brand b{ display:block; font-size:17px; font-weight:800; letter-spacing:.02em; line-height:1.15; }
 .brand small{ display:block; font-size:10.5px; font-weight:600; letter-spacing:.14em; opacity:.7; }
+.brand{ min-width:0; white-space:nowrap; }
+.brand small{ font-size:9.5px; letter-spacing:.06em; }
+.keco{ margin-left:auto; height:30px; padding:4px 8px; border-radius:8px; background:#fff; display:flex; align-items:center; flex:none; }
+.keco img{ height:20px; width:auto; display:block; }
 .icon-btn{ margin-left:auto; width:44px; height:44px; border:none; background:none; color:inherit; display:grid; place-items:center; border-radius:10px; cursor:pointer; }
 .icon-btn:active{ background:rgba(255,255,255,.12); }
 .page-title{ display:flex; align-items:center; gap:4px; padding:4px 0 18px; }
@@ -381,6 +385,7 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
     <div class="brandbar">
       <div class="logo" id="logo"></div>
       <div class="brand"><b>TMS업무수첩</b><small>FIELD WORK ASSISTANT</small></div>
+      <div class="keco"><img src="icons/keco-logo.png" alt="한국환경공단 K-eco" width="53" height="20"></div>
       <button class="icon-btn" id="menuBtn" aria-label="메뉴"></button>
     </div>
     <div class="page-title" id="pageTitle"></div>

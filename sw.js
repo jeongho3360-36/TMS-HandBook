@@ -2,7 +2,7 @@
    항상 인터넷에서 새 파일을 먼저 받고, 안 되면(현장 통신 불량) 저장해 둔 파일을 씁니다.
    내용을 고쳐도 다음 접속 때 자동으로 반영됩니다. */
 const CACHE = "stack-tms-v1";
-const SHELL = ["./", "./index.html", "./data.js", "./emission-factors.js", "./emission.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png"];
+const SHELL = ["./", "./index.html", "./data.js", "./emission-factors.js", "./emission.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png", "./icons/keco-logo.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
