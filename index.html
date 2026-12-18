@@ -379,6 +379,7 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
 .dim.show{ display:block; }
 .sheet{ position:fixed; left:0; right:0; bottom:0; z-index:31; background:var(--card); border-radius:18px 18px 0 0; padding:8px 16px calc(20px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; transform:translateY(110%); transition:transform .2s; max-height:88vh; max-height:88dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
 .sheet.show{ transform:none; }
+.sheet .sh-top{ position:sticky; top:0; z-index:2; background:var(--card); touch-action:none; margin:0 -16px; padding:0 16px 2px; }
 .sheet .grab{ width:40px; height:4px; border-radius:9px; background:var(--line); margin:4px auto 10px; }
 .sheet h2{ font-size:17px; margin:4px 0 12px; }
 .sheet .row{ display:flex; align-items:center; gap:12px; min-height:56px; border-bottom:1px solid var(--line); }
@@ -1815,7 +1816,7 @@ function renderDocs(sub){
 function openSheet(){
   const mode = store.get("theme", "light");
   $("sheet").innerHTML =
-    '<div class="grab"></div><h2>설정</h2>'+
+    '<div class="sh-top" id="shTop"><div class="grab"></div><h2>설정</h2></div>'+
     '<div class="row">'+ic("moon")+'<b>화면 모드</b>'+segUI("themeSeg", [["light","라이트"],["dark","다크"],["system","자동"]], mode)+'</div>'+
     '<div class="row">'+ic("users")+'<b>'+esc(Auth.name() || "로그인 안 됨")+'<small class="muted" style="display:block;font-weight:500">사번 '+esc((Auth.get() || {}).emp || "")+(Auth.isAdmin() ? ' · 담당자 (일정 등록·수정 가능)' : ' · 일정 보기와 체크 가능')+'</small></b></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="pwBtn">'+ic("pencil")+'비밀번호 변경</button></div>'+
@@ -1839,6 +1840,19 @@ function openSheet(){
     Auth.logout().then(() => { closeSheet(); applyRole(); render(); showLogin("login"); });
   };
   $("syncNow").onclick = () => { toast("동기화 중…"); Sync.run().then(() => { openSheet(); toast(Sync.state === "ok" ? "동기화했습니다" : "서버에 연결하지 못했습니다"); }); };
+  /* 설정 창 맨 위(손잡이·제목)를 잡고 아래로 끌면 닫힘. 조금만 끌다 놓으면 제자리로 돌아감 */
+  (() => {
+    const z = $("shTop"), sh = $("sheet"); let y0 = null, dy = 0;
+    z.addEventListener("touchstart", e => { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = "none"; }, { passive: true });
+    z.addEventListener("touchmove", e => { if(y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = "translateY(" + dy + "px)"; }, { passive: true });
+    const end = () => {
+      if(y0 == null) return; const d = dy; y0 = null;
+      sh.style.transition = "transform .2s";
+      if(d > 80){ sh.style.transform = "translateY(110%)"; setTimeout(() => { closeSheet(); sh.style.transition = ""; sh.style.transform = ""; }, 200); }
+      else { sh.style.transform = ""; setTimeout(() => { sh.style.transition = ""; }, 200); }
+    };
+    z.addEventListener("touchend", end); z.addEventListener("touchcancel", end);
+  })();
   $("dim").classList.add("show"); $("sheet").classList.add("show");
 }
 function closeSheet(){ $("dim").classList.remove("show"); $("sheet").classList.remove("show"); }
