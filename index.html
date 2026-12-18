@@ -1104,6 +1104,21 @@ const Auth = {
     }
     return j;
   },
+  /* 처음 가입: 사번 + 내가 정한 비밀번호 + 가입 코드. 서버가 명단과 코드를 모두 확인합니다 */
+  async signup(emp, pw, code){
+    let r;
+    try{
+      r = await fetch(SB_URL + "/auth/v1/signup", { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email: emp + EMAIL_DOMAIN, password: pw, data: { invite_code: code } }) });
+    }catch(e){ throw new Error("인터넷에 연결되어 있지 않습니다. 연결을 확인하고 다시 시도하세요"); }
+    const j = await r.json().catch(() => ({}));
+    if(r.ok) return j;
+    const m = String(j.msg || j.message || j.error_description || "");
+    if(r.status === 429) throw new Error("시도가 너무 많습니다. 잠시 후 다시 시도하세요");
+    if(j.error_code === "user_already_exists" || /already|registered/i.test(m)) throw new Error("이미 가입된 사번입니다. 로그인해 주세요. 비밀번호를 잊었다면 담당자에게 알려 주세요");
+    if(r.status < 500 && /password/i.test(m)) throw new Error("비밀번호가 너무 짧거나 약합니다. 8자 이상으로 정해 주세요");
+    if(/not allowed|disabled/i.test(m)) throw new Error("지금은 가입이 닫혀 있습니다. 담당자에게 문의하세요");
+    throw new Error("가입할 수 없습니다. 사번이 직원 명단에 있는지, 가입 코드가 맞는지 확인하세요");
+  },
   /* 로그인 유지: 만료 1분 전이면 새 열쇠로 바꿔 받음. 인터넷이 없을 때는 로그아웃하지 않음 */
   refreshing: null,
   refresh(){
@@ -1869,22 +1884,27 @@ function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add(
 /* ================= 로그인 화면 ================= */
 /* mode: "login"(사번 로그인) / "pw"(비밀번호 변경) */
 function showLogin(mode, msg){
-  const L = $("login"), pw = mode === "pw";
+  const L = $("login"), pw = mode === "pw", su = mode === "signup";
   L.innerHTML =
     '<div class="lw">'+
     '<div class="ci"><img src="icons/keco-vertical.png" alt="한국환경공단 K-eco" width="120" height="154"></div>'+
     '<h1>TMS업무수첩</h1>'+
-    '<p class="sub">'+(pw ? "비밀번호를 바꿉니다" : "사번 8자리와 비밀번호로 로그인하세요<br>사번과 처음 비밀번호는 담당자에게 받으세요")+'</p>'+
+    '<p class="sub">'+(pw ? "비밀번호를 바꿉니다" : su ? "처음 한 번만 가입하면 됩니다<br>가입 코드는 담당자에게 받으세요" : "사번 8자리와 비밀번호로 로그인하세요<br>처음이시면 아래 \"가입하기\"를 눌러 주세요")+'</p>'+
     '<form id="lForm" autocomplete="on">'+
     (pw
       ? '<input class="fi" id="lOld" type="password" placeholder="현재 비밀번호" autocomplete="current-password">'+
         '<input class="fi" id="lNew" type="password" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password">'+
         '<input class="fi" id="lNew2" type="password" placeholder="새 비밀번호 한 번 더" autocomplete="new-password">'
+      : su
+      ? '<input class="fi" id="lEmp" type="text" inputmode="numeric" maxlength="8" placeholder="사번 (숫자 8자리)" autocomplete="username">'+
+        '<input class="fi" id="lNew" type="password" placeholder="내가 정할 비밀번호 (8자 이상)" autocomplete="new-password">'+
+        '<input class="fi" id="lNew2" type="password" placeholder="비밀번호 한 번 더" autocomplete="new-password">'+
+        '<input class="fi" id="lCode" type="text" placeholder="가입 코드" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">'
       : '<input class="fi" id="lEmp" type="text" inputmode="numeric" maxlength="8" placeholder="사번 (숫자 8자리)" autocomplete="username" value="'+esc(String((Auth.get() || {}).emp || store.get("lastEmp", "")))+'">'+
         '<input class="fi" id="lPw" type="password" placeholder="비밀번호" autocomplete="current-password">')+
     '<div class="lerr" id="lErr">'+esc(msg || "")+'</div>'+
-    '<button class="lbtn" id="lGo" type="submit">'+(pw ? "비밀번호 변경" : "로그인")+'</button>'+
-    (pw ? '<button class="lsub" id="lCancel" type="button">취소</button>' : '')+
+    '<button class="lbtn" id="lGo" type="submit">'+(pw ? "비밀번호 변경" : su ? "가입하기" : "로그인")+'</button>'+
+    (pw ? '<button class="lsub" id="lCancel" type="button">취소</button>' : su ? '<button class="lsub" id="lBack" type="button">로그인 화면으로 돌아가기</button>' : '<button class="lsub" id="lSignup" type="button">처음이세요? 가입하기</button>')+
     '</form>'+
     '<div class="ci lfoot"><img src="icons/keco-name.png" alt="한국환경공단" width="150" height="45"></div>'+
     '</div>';
@@ -1911,22 +1931,43 @@ function showLogin(mode, msg){
     };
     return;
   }
+  /* 사번·비밀번호가 맞으면 로그인 상태를 저장하고 앱 화면으로 들어감 */
+  const enter = async (emp, pwv, doneMsg) => {
+    const j = await Auth.login(emp, pwv);
+    Auth.save(j, emp);
+    const prof = await Auth.loadProfile();
+    if(!prof){ Auth.clear(); throw new Error("직원 명단에 없는 사번입니다. 담당자에게 문의하세요"); }
+    store.set("lastEmp", emp);
+    L.classList.remove("show"); L.innerHTML = "";
+    applyRole(); render(); Sync.start(); Sync.run();
+    toast(prof.name + " 님, " + doneMsg);
+  };
+  if(su){
+    $("lBack").onclick = () => showLogin("login");
+    $("lForm").onsubmit = async ev => {
+      ev.preventDefault();
+      const emp = $("lEmp").value.trim(), n1 = $("lNew").value, n2 = $("lNew2").value, code = $("lCode").value.trim();
+      if(!/^[0-9]{8}$/.test(emp)) return err("사번은 숫자 8자리입니다");
+      if(n1.length < 8) return err("비밀번호는 8자 이상으로 정해 주세요");
+      if(n1 === emp) return err("사번과 다른 비밀번호로 정해 주세요");
+      if(n1 !== n2) return err("비밀번호가 서로 다릅니다");
+      if(!code) return err("가입 코드를 입력하세요");
+      busy(true); err("");
+      try{ await Auth.signup(emp, n1, code); await enter(emp, n1, "가입했습니다"); }
+      catch(e){ err(e.message); }
+      busy(false);
+    };
+    return;
+  }
+  $("lSignup").onclick = () => showLogin("signup");
   $("lForm").onsubmit = async ev => {
     ev.preventDefault();
     const emp = $("lEmp").value.trim(), pwv = $("lPw").value;
     if(!/^[0-9]{8}$/.test(emp)) return err("사번은 숫자 8자리입니다");
     if(!pwv) return err("비밀번호를 입력하세요");
     busy(true); err("");
-    try{
-      const j = await Auth.login(emp, pwv);
-      Auth.save(j, emp);
-      const prof = await Auth.loadProfile();
-      if(!prof){ Auth.clear(); throw new Error("직원 명단에 없는 사번입니다. 담당자에게 문의하세요"); }
-      store.set("lastEmp", emp);
-      L.classList.remove("show"); L.innerHTML = "";
-      applyRole(); render(); Sync.start(); Sync.run();
-      toast(prof.name + " 님, 로그인했습니다");
-    }catch(e){ err(e.message); }
+    try{ await enter(emp, pwv, "로그인했습니다"); }
+    catch(e){ err(e.message); }
     busy(false);
   };
 }
