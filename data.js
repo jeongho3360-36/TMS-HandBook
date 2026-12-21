@@ -67,7 +67,7 @@ window.TMS_DATA = {
         { text: "시료채취장치 KXC-60", photo: "images/kxc-60.jpg" },
         { text: "도관 (HCl용)", photo: "images/hcl-tube.jpg" },
         { text: "프로브", sub: "앞단: 유리섬유 교체한 것 / 후단: 유리관으로 연결된 것", photo: "images/hcl-probe.jpg" },
-        { text: "아이스백 또는 아이스박스", photo: "images/icebox.jpg" },
+        { text: "얼음 및 아이스박스", photo: "images/icebox.jpg" },
         { text: "증류수 2통", photo: "images/distilled-water.jpg" },
         { text: "흡수액 10개", sub: "25 mL × 10", photo: "images/hcl-absorbent.jpg" },
         { text: "BLK 흡수액 3개", sub: "50 mL × 3 (바탕시료)", photo: "images/hcl-blank.jpg" },
