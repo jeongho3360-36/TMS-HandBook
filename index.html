@@ -151,6 +151,12 @@ button.gl.gl-k{ color:var(--text); font-size:14px; }
 button.gl .chev{ margin-left:auto; width:18px; height:18px; transition:transform .15s; flex:none; }
 button.gl[aria-expanded="false"] .chev{ transform:rotate(-90deg); }
 .card.list[hidden], .kindbody[hidden]{ display:none; }
+.mini-edit{ margin-left:8px; padding:3px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-family:inherit; font-size:12.5px; font-weight:700; color:var(--muted); cursor:pointer; }
+.mini-edit.pri{ background:var(--blue); border-color:var(--blue); color:#fff; }
+.staff-in{ width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:15px; background:var(--card); outline:none; }
+.staff-in:focus{ border-color:var(--blue); }
+#staffV{ flex:1; min-width:0; }
+.staff-btns{ display:flex; justify-content:flex-end; gap:6px; margin-top:6px; }
 
 /* 칩(분류 선택) */
 .chips{ display:flex; gap:8px; overflow-x:auto; margin:0 -16px 14px; padding:0 16px; scrollbar-width:none; }
@@ -1511,8 +1517,8 @@ function renderTripDetail(t){
           '<span class="dday '+dd.cls+'">'+dd.text+'</span></div>'+
           '<span class="site">'+esc(t.site_name)+'</span><div class="meta"><span>'+ic("calendar")+periodText(t)+'</span></div></div>';
   const info = row("pin","지역",t.region) + row("pin","주소",t.address) + row("factory","대상 굴뚝",t.stacks) +
-               row("flask","측정 항목",measures.join(", ")) + row("users","출장 인원",t.staff) + row("wrench","사용 장비",t.equipment) + row("note","비고",t.note);
-  if(info) h += '<div class="card info">'+info+'</div>';
+               row("flask","측정 항목",measures.join(", ")) + '<div class="r"><span class="k">'+ic("users")+'출장 인원</span><span class="v" id="staffV"><span id="staffTx">'+(t.staff ? esc(t.staff) : '<i class="muted">없음</i>')+'</span> <button type="button" class="mini-edit" id="staffEdit">수정</button></span></div>' + row("wrench","사용 장비",t.equipment) + row("note","비고",t.note);
+  h += '<div class="card info">'+info+'</div>';
 
   /* 출장별 준비물 체크리스트 (출장마다 따로 저장) */
   const kinds = tripPrepKinds(t);
@@ -1542,6 +1548,24 @@ function renderTripDetail(t){
   $("view").innerHTML = h;
   bindDetailToggles($("view"));
   bindGroupFolds($("view"));
+
+  /* 출장 인원은 직원 누구나 바꿀 수 있음 (서버의 set_trip_staff 함수가 인원 칸만 고침) */
+  $("staffEdit").onclick = () => {
+    $("staffV").innerHTML = '<input class="staff-in" id="staffIn" maxlength="200" placeholder="예: 홍길동, 김철수" value="'+esc(t.staff || "")+'">'+
+      '<span class="staff-btns"><button type="button" class="mini-edit" id="staffCancel">취소</button><button type="button" class="mini-edit pri" id="staffSave">저장</button></span>';
+    $("staffIn").focus();
+    $("staffCancel").onclick = () => renderTripDetail(t);
+    $("staffSave").onclick = async () => {
+      const v = $("staffIn").value.trim().replace(/\s*[,，、]\s*/g, ", ");
+      $("staffSave").disabled = true;
+      try{
+        await sbFetch("/rest/v1/rpc/set_trip_staff", { method: "POST", body: JSON.stringify({ p_id: t.id, p_staff: v }) });
+        const nt = Object.assign({}, t, { staff: v });
+        TripStore.setAll(TripStore.all().map(x => x.id === t.id ? nt : x));
+        toast("출장 인원을 저장했습니다"); renderTripDetail(nt);
+      }catch(e){ $("staffSave").disabled = false; toast("저장하지 못했습니다: " + (e && e.message ? e.message : "서버에 연결할 수 없습니다")); }
+    };
+  };
 
   const drawProg = () => {
     if(!$("tProg")) return;
