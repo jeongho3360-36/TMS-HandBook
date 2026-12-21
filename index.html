@@ -265,7 +265,7 @@ b.k,.acc b,.item b{ color:var(--text); }
 .today-btn{ height:44px; padding:0 14px; border:1px solid var(--line); background:var(--card); border-radius:12px; font-weight:700; font-size:14px; cursor:pointer; flex:0 0 auto; }
 .chip{ display:inline-flex; align-items:center; }
 .chip .dot{ width:8px; height:8px; border-radius:50%; margin-right:6px; flex:0 0 auto; }
-.stats{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
+.stats{ display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:12px; }
 .stat{ padding:10px 4px; text-align:center; }
 .stat b{ display:block; font-size:20px; font-weight:800; line-height:1.25; }
 .stat span{ font-size:12px; color:var(--muted); font-weight:600; }
@@ -1307,13 +1307,11 @@ const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
 
 const TYPES = (D.tripTypes && D.tripTypes.length) ? D.tripTypes : [{ id:"etc", name:"기타 업무", color:"#78899A", methods:[] }];
 const MEASURES = D.measureItems || [];
-const STATUSES = [["planned","예정"],["done","완료"],["canceled","취소"]];
 const typeOf = id => TYPES.find(t => t.id === id) || TYPES[TYPES.length - 1];
 /* 사업장명·비고에 "연휴" 또는 "연가"가 있고 종류가 '기타 업무'로 저장된 일정은 연휴·연가(빨강)로 보여줍니다 */
 const LEAVE_RE = /연휴|연가/;
 const wt = t => ((!t.work_type || t.work_type === "etc") && TYPES.some(x => x.id === "leave") && LEAVE_RE.test(String(t.site_name || "") + " " + String(t.note || ""))) ? "leave" : t.work_type;
 const typeVars = ty => "--c:"+ty.color+";--cs:"+ty.color+"22";
-const statusName = s => (STATUSES.find(x => x[0] === s) || STATUSES[0])[1];
 
 /* 날짜 도구 (모두 'YYYY-MM-DD' 글자로 다룸) */
 const WD = ["일","월","화","수","목","금","토"];
@@ -1330,8 +1328,7 @@ const tripDays = t => diffDays(t.start_date, t.end_date) + 1;
 const periodText = t => t.start_date === t.end_date ? mdw(t.start_date) : mdw(t.start_date)+" ~ "+mdw(t.end_date)+" · "+tripDays(t)+"일";
 function ddayOf(t){
   const td = todayStr();
-  if(t.status === "canceled") return { text:"취소", cls:"past" };
-  if(td > t.end_date) return { text:t.status === "done" ? "완료" : "종료", cls:"past" };
+  if(td > t.end_date) return { text:"종료", cls:"past" };
   if(td >= t.start_date) return { text:"출장 중", cls:"now" };
   const n = diffDays(td, t.start_date);
   return { text: n === 0 ? "D-Day" : "D-"+n, cls:"" };
@@ -1342,7 +1339,7 @@ const getMyName = () => Auth.name();
 const tripScope = () => store.get("tripScope", getMyName() ? "mine" : "all");
 const isMine = t => { const me = normName(getMyName()); return !!me && String(t.staff || "").split(/[,，、]/).some(n => normName(n) === me); };
 const scopedTrips = () => (tripScope() === "mine" && getMyName()) ? TripStore.all().filter(isMine) : TripStore.all();
-const upcomingTrips = () => scopedTrips().filter(t => t.status === "planned" && t.end_date >= todayStr()).sort(byStart);
+const upcomingTrips = () => scopedTrips().filter(t => t.end_date >= todayStr()).sort(byStart);
 
 /* 출장 ↔ 준비물·시험방법 연결
    측정 항목을 직접 고르지 않은 출장은 사업장명·비고 글자로 측정 항목을 알아냅니다. */
@@ -1379,7 +1376,6 @@ function tripCard(t){
   const ty = typeOf(wt(t)), dd = ddayOf(t), p = tripProgress(t);
   return '<a class="card trip" href="#/trips/'+encodeURIComponent(t.id)+'" style="'+typeVars(ty)+'">'+
     '<div class="trip-top"><span class="tchip">'+esc(ty.name)+'</span>'+
-    (t.status !== "planned" ? '<span class="schip '+t.status+'">'+statusName(t.status)+'</span>' : '')+
     '<span class="dday '+dd.cls+'">'+dd.text+'</span></div>'+
     '<span class="site">'+esc(t.site_name)+'</span>'+
     '<div class="meta"><span>'+ic("calendar")+periodText(t)+'</span>'+(t.region ? '<span>'+ic("pin")+esc(t.region)+'</span>' : '')+'</div>'+
@@ -1402,10 +1398,9 @@ function renderTrips(sub){
   const inMonth = trips.filter(t => t.start_date <= last && t.end_date >= first).sort(byStart);
 
   /* 통계: 출장 1건은 날짜가 여러 날이어도 1건. 출장 일수는 달력에서 출장이 있는 날짜 수(겹쳐도 하루로) */
-  const live = inMonth.filter(t => t.status !== "canceled");
+  const live = inMonth;
   const days = new Set();
   live.forEach(t => { for(let d = maxS(t.start_date, first), e = minS(t.end_date, last); d <= e; d = addDays(d, 1)) days.add(d); });
-  const nDone = live.filter(t => t.status === "done").length;
 
   let h = '<div class="mbar"><button class="sq" id="mPrev" aria-label="이전 달">'+ic("left")+'</button>'+
           '<h2>'+y+'년 '+m+'월</h2><button class="sq" id="mNext" aria-label="다음 달">'+ic("right")+'</button>'+
@@ -1419,8 +1414,6 @@ function renderTrips(sub){
        TYPES.map(t => '<button class="chip'+(S.filter === t.id ? " on" : "")+'" data-f="'+t.id+'"><span class="dot" style="background:'+t.color+'"></span>'+esc(t.name)+'</button>').join("")+'</div>';
   h += '<div class="stats">'+
        '<div class="card stat"><b>'+live.length+'</b><span>전체 출장</span></div>'+
-       '<div class="card stat green"><b>'+nDone+'</b><span>완료</span></div>'+
-       '<div class="card stat blue"><b>'+(live.length - nDone)+'</b><span>예정</span></div>'+
        '<div class="card stat"><b>'+days.size+'</b><span>출장 일수</span></div></div>';
 
   h += '<button class="add-mini" id="xlsImport" style="width:100%;justify-content:center;margin:0 0 12px;height:44px">'+ic("upload")+'엑셀 출장표 불러오기</button>';
@@ -1464,7 +1457,7 @@ function calendarHTML(first, last, trips, sel){
     const we = addDays(ws, 6);
     const segs = trips.filter(t => t.start_date <= we && t.end_date >= ws)
       .map(t => ({ t, s: diffDays(ws, maxS(t.start_date, ws)), e: diffDays(ws, minS(t.end_date, we)) }))
-      .sort((a, b) => (a.t.status === "canceled") - (b.t.status === "canceled") || a.s - b.s || b.t.end_date.localeCompare(a.t.end_date) || byStart(a.t, b.t));
+      .sort((a, b) => a.s - b.s || b.t.end_date.localeCompare(a.t.end_date) || byStart(a.t, b.t));
     const lanes = [];
     segs.forEach(g => { let k = lanes.findIndex(endCol => endCol < g.s); if(k < 0){ k = lanes.length; lanes.push(-1); } lanes[k] = g.e; g.lane = k; });
     const more = [0,0,0,0,0,0,0];
@@ -1478,7 +1471,7 @@ function calendarHTML(first, last, trips, sel){
     }
     segs.filter(g => g.lane < MAXL).forEach(g => {
       const ty = typeOf(wt(g.t));
-      const cls = (g.t.start_date >= ws ? " l" : "") + (g.t.end_date <= we ? " r" : "") + (g.t.status !== "planned" ? " "+g.t.status : "");
+      const cls = (g.t.start_date >= ws ? " l" : "") + (g.t.end_date <= we ? " r" : "");
       h += '<div class="ev'+cls+'" style="left:calc('+g.s+' * 100% / 7 + 2px);width:calc('+(g.e - g.s + 1)+' * 100% / 7 - 4px);top:'+(30 + g.lane * 19)+'px;background:'+ty.color+'">'+esc(g.t.site_name)+'</div>';
     });
     h += '</div>';
@@ -1493,9 +1486,8 @@ function renderTripDetail(t){
   const measures = tripMeasureIds(t).map(id => (MEASURES.find(x => x.id === id) || { name:id }).name);
   const row = (icon, k, v) => v ? '<div class="r"><span class="k">'+ic(icon)+k+'</span><span class="v">'+esc(v)+'</span></div>' : '';
   let h = '<div class="card up-card" style="'+typeVars(ty)+';margin-bottom:12px"><div class="trip-top"><span class="tchip">'+esc(ty.name)+'</span>'+
-          '<span class="schip '+t.status+'">'+statusName(t.status)+'</span><span class="dday '+dd.cls+'">'+dd.text+'</span></div>'+
+          '<span class="dday '+dd.cls+'">'+dd.text+'</span></div>'+
           '<span class="site">'+esc(t.site_name)+'</span><div class="meta"><span>'+ic("calendar")+periodText(t)+'</span></div></div>';
-  h += segUI("stSeg", STATUSES, t.status);
   const info = row("pin","지역",t.region) + row("pin","주소",t.address) + row("factory","대상 굴뚝",t.stacks) +
                row("flask","측정 항목",measures.join(", ")) + row("users","출장 인원",t.staff) + row("wrench","사용 장비",t.equipment) + row("note","비고",t.note);
   if(info) h += '<div class="card info">'+info+'</div>';
@@ -1527,7 +1519,6 @@ function renderTripDetail(t){
   $("view").innerHTML = h;
   bindDetailToggles($("view"));
 
-  onSeg("stSeg", v => Sync.unlock(() => { t.status = v; TripStore.save(t, true); renderTripDetail(t); toast("상태를 '"+statusName(v)+"'(으)로 바꿨습니다"); }));
   const drawProg = () => {
     if(!$("tProg")) return;
     const p = tripProgress(t);
@@ -1587,7 +1578,6 @@ function openTripForm(t, presetDate){
       txt("fStacks","대상 굴뚝","예: 1번 굴뚝(#1)", f.stacks)+
       txt("fStaff","출장 인원","예: 홍길동, 김철수", f.staff)+
       txt("fEquip","사용 장비","예: KXD-502, 프로브", f.equipment)+
-      '<div class="fg"><span class="lb">진행 상태</span>'+segUI("fStatus", STATUSES, f.status)+'</div>'+
       '<div class="fg"><label class="lb" for="fNote">비고 및 특이사항</label><textarea class="fi" id="fNote" placeholder="출입 절차, 안전 교육 등">'+esc(f.note)+'</textarea></div>'+
     '</div></div>';
 
@@ -1609,7 +1599,6 @@ function openTripForm(t, presetDate){
   });
   ["fSite","fStacks","fNote"].forEach(id => $(id).addEventListener("input", autoMeasure));
   if(!f.measure_items.length) autoMeasure();
-  onSeg("fStatus", v => { f.status = v; $("fStatus").querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === v)); });
   $("fStart").addEventListener("change", () => { if($("fStart").value && (!$("fEnd").value || $("fEnd").value < $("fStart").value)) $("fEnd").value = $("fStart").value; });
 
   const close = () => { $("form").classList.remove("show"); document.body.style.overflow = ""; };
