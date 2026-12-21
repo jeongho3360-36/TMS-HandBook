@@ -56,7 +56,7 @@ window.TMS_DATA = {
         { text: "연결 케이블", sub: "분석기 ↔ 노트북", photo: "images/cable.jpg" },
         { text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
         { text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
-        { text: "공구 가방", photo: "images/tool-bag.jpg" }
+        { text: "공구 가방", photo: "images/bag.jpg" }
       ]
     },
     {
