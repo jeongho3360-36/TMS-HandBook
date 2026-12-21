@@ -172,15 +172,7 @@ main{ padding:16px 0 calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
 .item.done .box svg.i{ opacity:1; }
 .item.done .name{ text-decoration:line-through; color:var(--muted); }
 .photo{ margin-top:auto; padding-top:8px; }
-.photo button{ display:block; width:100%; position:relative; padding:0; border:0; background:none; cursor:zoom-in; border-radius:9px; }
-.photo button::after{ content:"확대"; position:absolute; bottom:6px; right:6px; padding:3px 7px; border-radius:6px; background:rgba(12,27,42,.78); color:white; font-weight:600; line-height:1.4; font-family:inherit; font-size:12px; }
-.photo button img{ aspect-ratio:1; object-fit:contain; }
-#prepPhoto{ padding:12px; border:none; border-radius:14px; background:var(--card); color:var(--text); width:min(94vw,820px); max-width:96vw; }
-#prepPhoto::backdrop{ background:rgba(5,15,25,.8); }
-#prepPhoto img{ display:block; width:100%; max-height:74vh; object-fit:contain; border-radius:8px; }
-#prepPhoto form{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 0 8px 4px; }
-#prepPhoto button{ background:var(--bg); color:var(--text); border:none; border-radius:9px; min-height:42px; padding:0 14px; cursor:pointer; font-weight:700; }
-.photo img,.photo .ph{ display:block; width:100%; aspect-ratio:4/3; border-radius:9px; object-fit:cover; background:var(--bg); }
+.photo img,.photo .ph{ display:block; width:100%; aspect-ratio:1; border-radius:9px; object-fit:contain; background:var(--bg); }
 .photo .ph{ border:1.5px dashed var(--line); display:grid; place-items:center; align-content:center; gap:2px; color:#A3B0BD; font-size:12px; }
 .photo .ph svg.i{ width:20px; height:20px; }
 
@@ -421,10 +413,6 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
 </header>
 
 <main><div class="wrap" id="view"></div></main>
-<dialog id="prepPhoto" aria-labelledby="prepPhotoTitle">
-  <form method="dialog"><strong id="prepPhotoTitle"></strong><button autofocus>닫기</button></form>
-  <img alt="">
-</dialog>
 
 <nav class="tabbar" aria-label="하단 메뉴"><div class="in" id="tabbar"></div></nav>
 
@@ -568,7 +556,6 @@ function setHeader(title, backTo){
 }
 
 function render(){
-  if($("prepPhoto").open) $("prepPhoto").close();
   const r = route();
   $("tabbar").innerHTML = TABS.map(t =>
     '<a href="#/'+t.id+'" class="'+(t.id === r.tab ? "on" : "")+'"'+(t.id === r.tab ? ' aria-current="page"' : '')+'>'+ic(t.icon)+'<span>'+t.name+'</span></a>'
@@ -698,10 +685,10 @@ function renderPrep(sub){
     else{
     h += '<div class="items">';
     prepEntries(cur).forEach(([it, i]) => {
-      h += '<div class="card item'+(c[i] ? " done" : "")+'" data-i="'+i+'">'+
-             '<div class="head" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'"><span class="box">'+ic("check")+'</span><span><span class="name">'+esc(it.text)+'</span>'+
+      h += '<div class="card item'+(c[i] ? " done" : "")+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'">'+
+             '<div class="head"><span class="box">'+ic("check")+'</span><span><span class="name">'+esc(it.text)+'</span>'+
              (it.sub ? '<span class="sub">'+esc(it.sub)+'</span>' : '')+'</span></div>'+
-             (it.photo ? '<div class="photo"><button type="button" aria-label="'+esc(it.text)+' 사진 확대" aria-haspopup="dialog"><img src="'+esc(it.photo)+'" alt="'+esc(it.text)+' 사진" loading="lazy" data-ph></button></div>' : '')+
+             (it.photo ? '<div class="photo"><img src="'+esc(it.photo)+'" alt="'+esc(it.text)+' 사진" loading="lazy" data-ph></div>' : '')+
            '</div>';
     });
     h += '</div>';
@@ -711,21 +698,10 @@ function renderPrep(sub){
   bindDetailToggles($("view"));
 
   $("view").querySelectorAll(".chip").forEach(b => b.onclick = () => { location.hash = "#/prep/"+encodeURIComponent(b.dataset.k); });
-  const popup = $("prepPhoto");
-  popup.onclick = e => { if(e.target === popup) popup.close(); };
   $("view").querySelectorAll("img[data-ph]").forEach(img => {
-    const btn = img.parentElement;
-    const missing = () => { btn.outerHTML = '<div class="ph">'+ic("camera")+'사진 자리</div>'; };
+    const missing = () => { img.outerHTML = '<div class="ph">'+ic("camera")+'사진 자리</div>'; };
     img.addEventListener("error", missing, {once:true});
-    if(img.complete && !img.naturalWidth) return missing();
-    btn.onclick = e => {
-      e.stopPropagation();
-      $("prepPhotoTitle").textContent = img.alt;
-      const full = popup.querySelector("img");
-      full.src = img.src;
-      full.alt = img.alt;
-      popup.showModal();
-    };
+    if(img.complete && !img.naturalWidth) missing();
   });
   if(!cur.ready || !cur.items.length) return;
 
@@ -745,13 +721,12 @@ function renderPrep(sub){
     const i = el.dataset.i, on = !checks[i];
     if(on) checks[i] = true; else delete checks[i];
     store.set("check_"+cur.id, checks);
-    el.classList.toggle("done", on);
-    (el.querySelector(".head") || el).setAttribute("aria-checked", on);
+    el.classList.toggle("done", on); el.setAttribute("aria-checked", on);
     drawProg();
   };
   $("view").querySelectorAll(".item, .crow").forEach(el => {
     el.addEventListener("click", () => toggle(el));
-    el.addEventListener("keydown", e => { if(!e.target.closest("button") && (e.key === " " || e.key === "Enter")){ e.preventDefault(); toggle(el); } });
+    el.addEventListener("keydown", e => { if(e.key === " " || e.key === "Enter"){ e.preventDefault(); toggle(el); } });
   });
   drawProg();
 }
