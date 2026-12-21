@@ -148,8 +148,7 @@ main{ padding:16px 0 calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
 .group-label{ font-size:13px; font-weight:700; color:var(--muted); margin:18px 2px 8px; }
 button.gl{ display:flex; align-items:center; gap:8px; width:100%; padding:8px 2px; margin:10px 0 4px; border:none; background:none; font-family:inherit; text-align:left; cursor:pointer; }
 button.gl.gl-k{ color:var(--text); font-size:14px; }
-button.gl .gcnt{ margin-left:auto; font-weight:600; font-size:12.5px; }
-button.gl .chev{ width:18px; height:18px; transition:transform .15s; flex:none; }
+button.gl .chev{ margin-left:auto; width:18px; height:18px; transition:transform .15s; flex:none; }
 button.gl[aria-expanded="false"] .chev{ transform:rotate(-90deg); }
 .card.list[hidden], .kindbody[hidden]{ display:none; }
 
@@ -528,7 +527,7 @@ function docListHTML(k, c){
   return h;
 }
 /* 접고 펼 수 있는 제목 줄 (접힘 상태는 이 폰에 기억) */
-const foldHead = (kid, g, title, cls, open) => '<button type="button" class="group-label gl '+cls+'" data-k="'+esc(kid)+'" data-g="'+esc(g)+'" aria-expanded="'+open+'"><span>'+esc(title)+'</span><span class="gcnt"></span>'+ic("down","chev")+'</button>';
+const foldHead = (kid, g, title, cls, open) => '<button type="button" class="group-label gl '+cls+'" data-k="'+esc(kid)+'" data-g="'+esc(g)+'" aria-expanded="'+open+'"><span>'+esc(title)+'</span>'+ic("down","chev")+'</button>';
 function bindGroupFolds(root){
   root.querySelectorAll(".gl").forEach(b => b.addEventListener("click", () => {
     const box = b.nextElementSibling, shut = !box.hidden;
@@ -537,13 +536,6 @@ function bindGroupFolds(root){
     if(shut) fold[b.dataset.g] = true; else delete fold[b.dataset.g];
     store.set("fold_"+b.dataset.k, fold);
   }));
-  updGroupCounts(root);
-}
-function updGroupCounts(root){
-  root.querySelectorAll(".gl").forEach(b => {
-    const box = b.nextElementSibling; if(!box) return;
-    b.querySelector(".gcnt").textContent = box.querySelectorAll(".crow.done").length + " / " + box.querySelectorAll(".crow").length;
-  });
 }
 function bindDetailToggles(root){
   root.querySelectorAll(".crow .more").forEach(b => b.addEventListener("click", e => {
@@ -752,7 +744,6 @@ function renderPrep(sub){
     if(on) checks[i] = true; else delete checks[i];
     store.set("check_"+cur.id, checks);
     el.classList.toggle("done", on); el.setAttribute("aria-checked", on);
-    updGroupCounts($("view"));
     drawProg();
   };
   $("view").querySelectorAll(".item, .crow").forEach(el => {
@@ -1564,7 +1555,6 @@ function renderTripDetail(t){
     if(on) c[el.dataset.i] = true; else delete c[el.dataset.i];
     TripStore.save(t);
     el.classList.toggle("done", on); el.setAttribute("aria-checked", on);
-    updGroupCounts($("view"));
     drawProg();
   };
   $("view").querySelectorAll(".crow").forEach(el => {
