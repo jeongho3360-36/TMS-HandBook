@@ -29,7 +29,8 @@ window.TMS_DATA = {
         { text: "임핀저 박스", photo: "images/impinger-box.jpg" },
         { text: "먼지 노즐", photo: "images/dust-nozzle.jpg" },
         { text: "보루 가방", photo: "images/bag.jpg" },
-        { text: "얼음 · 아이스박스", sub: "배출가스 냉각용", photo: "images/icebox.jpg" }
+        { text: "얼음 · 아이스박스", sub: "배출가스 냉각용", photo: "images/icebox.jpg" },
+        { text: "릴선", sub: "전원 연장용" }
       ]
     },
     {
@@ -41,7 +42,8 @@ window.TMS_DATA = {
         { text: "노트북", photo: "images/laptop.jpg" },
         { text: "연결 케이블", sub: "유속계 ↔ 노트북", photo: "images/cable.jpg" },
         { text: "프로브", photo: "images/flow-probe.jpg" },
-        { text: "도관", photo: "images/flow-tube.jpg" }
+        { text: "도관", photo: "images/flow-tube.jpg" },
+        { text: "릴선", sub: "전원 연장용" }
       ]
     },
     {
@@ -71,7 +73,8 @@ window.TMS_DATA = {
         { text: "BLK 흡수액 3개", sub: "50 mL × 3 (바탕시료)", photo: "images/hcl-blank.jpg" },
         { text: "실리카겔 흡수병", photo: "images/silica-bottle.jpg" },
         { text: "보루 가방", photo: "images/bag.jpg" },
-        { text: "히터", photo: "images/heater.jpg" }
+        { text: "히터", photo: "images/heater.jpg" },
+        { text: "릴선", sub: "전원 연장용" }
       ]
     },
     {
