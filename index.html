@@ -570,9 +570,11 @@ const TABS = [
   { id:"trips",   name:"출장일정", icon:"calendar" },
   { id:"prep",    name:"준비물",   icon:"package" },
   { id:"methods", name:"시험방법", icon:"flask" },
-  { id:"calc",    name:"계산기", icon:"calc" }
+  { id:"more",    name:"더보기",   icon:"menu" }
 ];
-const PAGES = ["home","trips","prep","methods","calc","docs"];
+const PAGES = ["home","trips","prep","methods","calc","docs","more"];
+/* 더보기 탭 아래에 모이는 화면 */
+const MORE_TABS = ["more","calc","docs"];
 function route(){
   const p = (location.hash.replace(/^#\/?/, "") || "home").split("/");
   return { tab: PAGES.includes(p[0]) ? p[0] : "home", sub: p[1] ? decodeURIComponent(p[1]) : "" };
@@ -584,13 +586,25 @@ function setHeader(title, backTo){
 
 function render(){
   const r = route();
+  const on = (t, r) => t.id === "more" ? MORE_TABS.includes(r.tab) : t.id === r.tab;
   $("tabbar").innerHTML = TABS.map(t =>
-    '<a href="#/'+t.id+'" class="'+(t.id === r.tab ? "on" : "")+'"'+(t.id === r.tab ? ' aria-current="page"' : '')+'>'+ic(t.icon)+'<span>'+t.name+'</span></a>'
+    '<a href="#/'+t.id+'" class="'+(on(t, r) ? "on" : "")+'"'+(on(t, r) ? ' aria-current="page"' : '')+'>'+ic(t.icon)+'<span>'+t.name+'</span></a>'
   ).join("");
   $("searchSlot").innerHTML = "";
-  ({ home:renderHome, trips:renderTrips, prep:renderPrep, methods:renderMethods, calc:renderCalc, docs:renderDocs })[r.tab](r.sub);
+  ({ home:renderHome, trips:renderTrips, prep:renderPrep, methods:renderMethods, calc:renderCalc, docs:renderDocs, more:renderMore })[r.tab](r.sub);
 }
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)); });
+
+/* ================= 더보기 ================= */
+function renderMore(){
+  setHeader("더보기");
+  const row = (href, icon, name, sub) => '<a href="'+href+'"><div class="ico">'+ic(icon)+'</div><div class="t"><b>'+name+'</b><small>'+sub+'</small></div>'+ic("right","chev")+'</a>';
+  $("view").innerHTML = '<div class="card list">'+
+    row("#/calc", "calc", "계산기", "유속, 유량, 농도 환산")+
+    row("#/docs/manual", "wrench", "장비 매뉴얼", "측정기기별 매뉴얼")+
+    row("#/docs", "book", "업무자료", "법령 및 업무 매뉴얼")+
+    '</div>';
+}
 
 /* ================= 홈 ================= */
 function renderHome(){
@@ -817,7 +831,7 @@ const NOTE = '<p class="note">※ 계산식은 업무 참고용입니다. 적용
 function renderCalc(sub){
   const c = CALCS.find(x => x.id === sub);
   if(!c){
-    setHeader("계산기");
+    setHeader("계산기", "more");
     $("view").innerHTML = '<div class="card list">'+CALCS.map(x =>
       '<a href="#/calc/'+x.id+'"><div class="ico">'+ic("calc")+'</div><div class="t"><b>'+x.name+'</b><small>'+x.sub+'</small></div>'+ic("right","chev")+'</a>'
     ).join("")+'</div>'+
@@ -1838,8 +1852,8 @@ function openImportForm(){
 /* ================= 업무자료 ================= */
 function renderDocs(sub){
   const onlyCat = D.docs.find(c => c.id === sub);
-  if(onlyCat) setHeader(onlyCat.id === "manual" ? "장비 매뉴얼" : onlyCat.name, "docs");
-  else setHeader("업무자료", "home");
+  if(onlyCat) setHeader(onlyCat.id === "manual" ? "장비 매뉴얼" : onlyCat.name, onlyCat.id === "manual" ? "more" : "docs");
+  else setHeader("업무자료", "more");
   const favs = store.get("docFavs", {});
   const onlyFav = sub === "fav";
   let h = onlyCat ? '' : '<div class="chips"><button class="chip'+(onlyFav ? "" : " on")+'" data-f="">전체</button><button class="chip'+(onlyFav ? " on" : "")+'" data-f="fav">★ 즐겨찾기</button></div>';
