@@ -493,14 +493,8 @@ const store = {
 };
 
 /* ---------- 화면 모드 ---------- */
-function applyTheme(){
-  const mode = store.get("theme", "light");
-  const dark = mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#0F2233" : "#142D43";
-}
-applyTheme();
-try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); }catch(e){}
+/* 화면 모드 설정은 없앴습니다. 예전에 다크로 바꿔 둔 폰도 항상 라이트로 보입니다. */
+document.documentElement.dataset.theme = "light";
 
 /* ---------- 준비물 체크 집계 ---------- */
 const readyKinds = () => D.prep.filter(k => k.ready && k.items.length);
@@ -1888,24 +1882,14 @@ function renderDocs(sub){
 
 /* ================= 메뉴 시트 ================= */
 function openSheet(){
-  const mode = store.get("theme", "light");
   $("sheet").innerHTML =
     '<div class="sh-top" id="shTop"><div class="grab"></div><h2>설정</h2></div>'+
-    '<div class="row">'+ic("moon")+'<b>화면 모드</b>'+segUI("themeSeg", [["light","라이트"],["dark","다크"],["system","자동"]], mode)+'</div>'+
     '<div class="row">'+ic("users")+'<b>'+esc(Auth.name() || "로그인 안 됨")+'<small class="muted" style="display:block;font-weight:500">사번 '+esc((Auth.get() || {}).emp || "")+(Auth.isAdmin() ? ' · 담당자 (일정 등록·수정 가능)' : ' · 일정 보기와 체크 가능')+'</small></b></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="pwBtn">'+ic("pencil")+'비밀번호 변경</button></div>'+
     '<div class="row"><button class="danger" id="logoutBtn">'+ic("reset")+'로그아웃</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="syncNow">'+ic("reset")+'지금 서버와 동기화<small class="muted" style="display:block;font-weight:500">'+esc(Sync.stateText())+'</small></button></div>'+
     (Auth.isAdmin() ? '<div class="row"><button class="danger" style="color:var(--text)" id="xlsMenu">'+ic("calendar")+'엑셀 출장표 불러오기</button></div>' : '')+
-                '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
-    '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">TMS업무수첩 · 사번으로 로그인 · 출장 일정과 준비물 체크는 서버에 저장되어 팀이 함께 봅니다</b></div>'+
     '<div class="ci-row"><img src="icons/keco-symbol.png" alt="" width="40" height="40"><img src="icons/keco-name.png" alt="한국환경공단 K-eco" width="120" height="36"></div>';
-  onSeg("themeSeg", v => { store.set("theme", v); applyTheme(); openSheet(); });
-  $("resetAll").onclick = () => {
-    if(!confirm("모든 종류의 준비물 체크를 지울까요?")) return;
-    D.prep.forEach(k => store.set("check_"+k.id, {}));
-    closeSheet(); render(); toast("모든 체크리스트를 초기화했습니다");
-  };
   if($("xlsMenu")) $("xlsMenu").onclick = () => { closeSheet(); openImportForm(); };
   $("pwBtn").onclick = () => { closeSheet(); showLogin("pw"); };
   $("logoutBtn").onclick = () => {
