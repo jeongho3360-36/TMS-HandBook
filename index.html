@@ -1889,14 +1889,7 @@ function openSheet(){
     '<div class="row"><button class="danger" id="logoutBtn">'+ic("reset")+'로그아웃</button></div>'+
     '<div class="row"><button class="danger" style="color:var(--text)" id="syncNow">'+ic("reset")+'지금 서버와 동기화<small class="muted" style="display:block;font-weight:500">'+esc(Sync.stateText())+'</small></button></div>'+
     (Auth.isAdmin() ? '<div class="row"><button class="danger" style="color:var(--text)" id="xlsMenu">'+ic("calendar")+'엑셀 출장표 불러오기</button></div>' : '')+
-                '<div class="row"><button class="danger" id="resetAll">'+ic("reset")+'준비물 체크 전체 초기화</button></div>'+
-    '<div class="row">'+ic("info")+'<b style="font-weight:500;font-size:13.5px" class="muted">TMS업무수첩 · 사번으로 로그인 · 출장 일정과 준비물 체크는 서버에 저장되어 팀이 함께 봅니다</b></div>'+
     '<div class="ci-row"><img src="icons/keco-symbol.png" alt="" width="40" height="40"><img src="icons/keco-name.png" alt="한국환경공단 K-eco" width="120" height="36"></div>';
-  $("resetAll").onclick = () => {
-    if(!confirm("모든 종류의 준비물 체크를 지울까요?")) return;
-    D.prep.forEach(k => store.set("check_"+k.id, {}));
-    closeSheet(); render(); toast("모든 체크리스트를 초기화했습니다");
-  };
   if($("xlsMenu")) $("xlsMenu").onclick = () => { closeSheet(); openImportForm(); };
   $("pwBtn").onclick = () => { closeSheet(); showLogin("pw"); };
   $("logoutBtn").onclick = () => {
