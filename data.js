@@ -67,7 +67,7 @@ window.TMS_DATA = {
       items: [
         { checkId: 0, text: "시료채취장치 KXC-60", photo: "images/kxc-60.jpg" },
         { checkId: 1, text: "도관 (HCl용)", photo: "images/hcl-tube.jpg" },
-        { checkId: 13, text: "HCl용 임핀저" },
+        { checkId: 13, text: "HCl용 임핀저", photo: "images/hcl-impinger.jpg" },
         { checkId: 2, text: "프로브", sub: "앞단: 유리섬유 교체한 것 / 후단: 유리관으로 연결된 것", photo: "images/hcl-probe.jpg" },
         { checkId: 11, text: "프로브 거치대", photo: "images/probe-stand.jpg" },
         { checkId: 12, text: "HCl용 거치대", photo: "images/hcl-stand.jpg" },
