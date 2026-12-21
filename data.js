@@ -28,7 +28,7 @@ window.TMS_DATA = {
         { text: "프로브 거치대", photo: "images/probe-stand.jpg" },
         { text: "임핀저 박스", photo: "images/impinger-box.jpg" },
         { text: "먼지 노즐", photo: "images/dust-nozzle.jpg" },
-        { text: "보루 가방", photo: "images/bag.jpg" },
+        { text: "공구 가방", photo: "images/bag.jpg" },
         { text: "얼음 · 아이스박스", sub: "배출가스 냉각용", photo: "images/icebox.jpg" },
         { text: "릴선", sub: "전원 연결용", photo: "images/reel-cord.jpg" }
       ]
@@ -56,7 +56,7 @@ window.TMS_DATA = {
         { text: "연결 케이블", sub: "분석기 ↔ 노트북", photo: "images/cable.jpg" },
         { text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
         { text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
-        { text: "보루 가방", photo: "images/bag.jpg" }
+        { text: "공구 가방", photo: "images/bag.jpg" }
       ]
     },
     {
