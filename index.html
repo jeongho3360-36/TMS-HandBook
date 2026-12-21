@@ -146,6 +146,12 @@ main{ padding:16px 0 calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
 .list .chev{ color:#A3B0BD; }
 .list a:active,.menu-card:active,.status:active{ background:var(--blue-soft); }
 .group-label{ font-size:13px; font-weight:700; color:var(--muted); margin:18px 2px 8px; }
+button.gl{ display:flex; align-items:center; gap:8px; width:100%; padding:8px 2px; margin:10px 0 4px; border:none; background:none; font-family:inherit; text-align:left; cursor:pointer; }
+button.gl.gl-k{ color:var(--text); font-size:14px; }
+button.gl .gcnt{ margin-left:auto; font-weight:600; font-size:12.5px; }
+button.gl .chev{ width:18px; height:18px; transition:transform .15s; flex:none; }
+button.gl[aria-expanded="false"] .chev{ transform:rotate(-90deg); }
+.card.list[hidden], .kindbody[hidden]{ display:none; }
 
 /* 칩(분류 선택) */
 .chips{ display:flex; gap:8px; overflow-x:auto; margin:0 -16px 14px; padding:0 16px; scrollbar-width:none; }
@@ -504,8 +510,13 @@ function prepTotals(kinds){
 /* 목록형(서류) 체크리스트: 묶음(group) · 펼침(detail) */
 function docListHTML(k, c){
   let h = "", g = null;
+  const fold = store.get("fold_"+k.id, {});
   k.items.forEach((it, i) => {
-    if(it.group !== g){ if(g !== null) h += '</div>'; g = it.group; h += '<div class="group-label">'+esc(g || k.name)+'</div><div class="card list">'; }
+    if(it.group !== g){
+      if(g !== null) h += '</div>';
+      g = it.group; const n = g || "", shut = !!fold[n];
+      h += foldHead(k.id, n, g || k.name, "", !shut)+'<div class="card list"'+(shut ? ' hidden' : '')+'>';
+    }
     const det = it.detail && it.detail.length;
     h += '<div class="crow'+(c[i] ? " done" : "")+'" data-k="'+esc(k.id)+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'"><span class="box">'+ic("check")+'</span>'+
          '<span class="tx"><b>'+esc(it.text)+'</b>'+(it.sub ? '<small>'+it.sub+'</small>' : '')+'</span>'+
@@ -515,6 +526,24 @@ function docListHTML(k, c){
   if(g !== null) h += '</div>';
   if(k.source) h += '<p class="src-note">출처: '+esc(k.source)+'</p>';
   return h;
+}
+/* 접고 펼 수 있는 제목 줄 (접힘 상태는 이 폰에 기억) */
+const foldHead = (kid, g, title, cls, open) => '<button type="button" class="group-label gl '+cls+'" data-k="'+esc(kid)+'" data-g="'+esc(g)+'" aria-expanded="'+open+'"><span>'+esc(title)+'</span><span class="gcnt"></span>'+ic("down","chev")+'</button>';
+function bindGroupFolds(root){
+  root.querySelectorAll(".gl").forEach(b => b.addEventListener("click", () => {
+    const box = b.nextElementSibling, shut = !box.hidden;
+    box.hidden = shut; b.setAttribute("aria-expanded", !shut);
+    const fold = store.get("fold_"+b.dataset.k, {});
+    if(shut) fold[b.dataset.g] = true; else delete fold[b.dataset.g];
+    store.set("fold_"+b.dataset.k, fold);
+  }));
+  updGroupCounts(root);
+}
+function updGroupCounts(root){
+  root.querySelectorAll(".gl").forEach(b => {
+    const box = b.nextElementSibling; if(!box) return;
+    b.querySelector(".gcnt").textContent = box.querySelectorAll(".crow.done").length + " / " + box.querySelectorAll(".crow").length;
+  });
 }
 function bindDetailToggles(root){
   root.querySelectorAll(".crow .more").forEach(b => b.addEventListener("click", e => {
@@ -696,6 +725,7 @@ function renderPrep(sub){
   }
   $("view").innerHTML = h;
   bindDetailToggles($("view"));
+  bindGroupFolds($("view"));
 
   $("view").querySelectorAll(".chip").forEach(b => b.onclick = () => { location.hash = "#/prep/"+encodeURIComponent(b.dataset.k); });
   $("view").querySelectorAll("img[data-ph]").forEach(img => {
@@ -722,6 +752,7 @@ function renderPrep(sub){
     if(on) checks[i] = true; else delete checks[i];
     store.set("check_"+cur.id, checks);
     el.classList.toggle("done", on); el.setAttribute("aria-checked", on);
+    updGroupCounts($("view"));
     drawProg();
   };
   $("view").querySelectorAll(".item, .crow").forEach(el => {
@@ -1501,8 +1532,9 @@ function renderTripDetail(t){
     h += '<div class="card prog" id="tProg"></div>';
     kinds.forEach(k => {
       const c = (t.checklist || {})[k.id] || {};
-      if(k.layout === "list"){ h += '<div class="group-label" style="color:var(--text);font-size:14px">'+esc(k.name)+'</div>'+docListHTML(k, c); return; }
-      h += '<div class="group-label">'+esc(k.name)+'</div><div class="card list">'+prepEntries(k).map(([it, i]) =>
+      const shutK = !!store.get("fold_"+k.id, {}).__kind;
+      if(k.layout === "list"){ h += foldHead(k.id, "__kind", k.name, "gl-k", !shutK)+'<div class="kindbody"'+(shutK ? ' hidden' : '')+'>'+docListHTML(k, c)+'</div>'; return; }
+      h += foldHead(k.id, "__kind", k.name, "gl-k", !shutK)+'<div class="card list"'+(shutK ? ' hidden' : '')+'>'+prepEntries(k).map(([it, i]) =>
         '<div class="crow'+(c[i] ? " done" : "")+'" data-k="'+esc(k.id)+'" data-i="'+i+'" role="checkbox" tabindex="0" aria-checked="'+!!c[i]+'"><span class="box">'+ic("check")+'</span>'+
         '<span class="tx"><b>'+esc(it.text)+'</b>'+(it.sub ? '<small>'+esc(it.sub)+'</small>' : '')+'</span></div>').join("")+'</div>';
     });
@@ -1518,6 +1550,7 @@ function renderTripDetail(t){
   h += '<div class="actions"><button class="btn" id="tEdit">'+ic("pencil")+'수정</button><button class="btn danger" id="tDel">'+ic("trash")+'삭제</button></div>';
   $("view").innerHTML = h;
   bindDetailToggles($("view"));
+  bindGroupFolds($("view"));
 
   const drawProg = () => {
     if(!$("tProg")) return;
@@ -1531,6 +1564,7 @@ function renderTripDetail(t){
     if(on) c[el.dataset.i] = true; else delete c[el.dataset.i];
     TripStore.save(t);
     el.classList.toggle("done", on); el.setAttribute("aria-checked", on);
+    updGroupCounts($("view"));
     drawProg();
   };
   $("view").querySelectorAll(".crow").forEach(el => {
