@@ -63,18 +63,21 @@ window.TMS_DATA = {
       id: "hcl",
       name: "염화수소(HCl)",
       ready: true,
+      // 일반·출장 체크 기록 보존을 위해 기존 checkId는 순서를 바꿔도 유지합니다.
       items: [
-        { text: "시료채취장치 KXC-60", photo: "images/kxc-60.jpg" },
-        { text: "도관 (HCl용)", photo: "images/hcl-tube.jpg" },
-        { text: "프로브", sub: "앞단: 유리섬유 교체한 것 / 후단: 유리관으로 연결된 것", photo: "images/hcl-probe.jpg" },
-        { text: "얼음 및 아이스박스", photo: "images/icebox.jpg" },
-        { text: "증류수 2통", photo: "images/distilled-water.jpg" },
-        { text: "흡수액 10개", sub: "25 mL × 10", photo: "images/hcl-absorbent.jpg" },
-        { text: "BLK 흡수액 3개", sub: "50 mL × 3 (바탕시료)", photo: "images/hcl-blank.jpg" },
-        { text: "실리카겔 흡수병", photo: "images/silica-bottle.jpg" },
-        { text: "보루 가방", photo: "images/bag.jpg" },
-        { text: "히터", photo: "images/heater.jpg" },
-        { text: "릴선", sub: "전원 연결용", photo: "images/reel-cord.jpg" }
+        { checkId: 0, text: "시료채취장치 KXC-60", photo: "images/kxc-60.jpg" },
+        { checkId: 1, text: "도관 (HCl용)", photo: "images/hcl-tube.jpg" },
+        { checkId: 2, text: "프로브", sub: "앞단: 유리섬유 교체한 것 / 후단: 유리관으로 연결된 것", photo: "images/hcl-probe.jpg" },
+        { checkId: 11, text: "프로브 거치대", photo: "images/probe-stand.jpg" },
+        { checkId: 12, text: "HCl용 거치대", photo: "images/hcl-stand.jpg" },
+        { checkId: 3, text: "얼음 및 아이스박스", photo: "images/hcl-icebox.jpg" },
+        { checkId: 4, text: "증류수 2통", photo: "images/distilled-water.jpg" },
+        { checkId: 5, text: "흡수액 10개", sub: "25 mL × 10", photo: "images/hcl-absorbent.jpg" },
+        { checkId: 6, text: "BLK 흡수액 3개", sub: "50 mL × 3 (바탕시료)", photo: "images/hcl-blank.jpg" },
+        { checkId: 7, text: "실리카겔 흡수병", photo: "images/silica-bottle.jpg" },
+        { checkId: 8, text: "보루 가방", photo: "images/bag.jpg" },
+        { checkId: 9, text: "히터", photo: "images/heater.jpg" },
+        { checkId: 10, text: "릴선", sub: "전원 연결용", photo: "images/reel-cord.jpg" }
       ]
     },
     {
