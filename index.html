@@ -1700,7 +1700,10 @@ function cellDate(v){
 function cellEntries(text){
   const out = [];
   String(text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(line => {
-    if(/^[-·•]/.test(line) && out.length) out[out.length - 1].details.push(line.replace(/^[-·•]\s*/, ""));
+    const last = out[out.length - 1];
+    if(/^[-·•]/.test(line) && out.length) last.details.push(line.replace(/^[-·•]\s*/, ""));
+    /* "CS현장진단" 바로 아래 줄의 (사업장명)은 같은 출장으로 묶음 */
+    else if(/^\(/.test(line) && last && !last.details.length && !/\(/.test(last.title)) last.title += " " + line;
     else out.push({ title: line.replace(/^[-·•]\s*/, ""), details: [] });
   });
   return out;
