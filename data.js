@@ -152,16 +152,6 @@ window.TMS_DATA = {
      ---------------------------------------------------------------- */
   methods: [
     {
-      id: "inspection", group: "정도검사·점검", name: "정도검사", favorite: true,
-      summary: "측정기기 정도검사",
-      purpose: [], equipment: [], checks: [], steps: [], criteria: [], cautions: [], references: []
-    },
-    {
-      id: "zerospan", group: "정도검사·점검", name: "제로·스팬 점검", favorite: true,
-      summary: "제로·스팬 가스 주입 점검",
-      purpose: [], equipment: [], checks: [], steps: [], criteria: [], cautions: [], references: []
-    },
-    {
       id: "dust-sampling", group: "상대정확도시험", name: "먼지 시료채취",
       summary: "굴뚝 배출가스 중 먼지 채취",
       purpose: [],
@@ -198,9 +188,9 @@ window.TMS_DATA = {
           methods: 위 methods 의 id. 출장 상세에서 '관련 시험방법'으로 표시
      ---------------------------------------------------------------- */
   tripTypes: [
-    { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: ["inspection", "zerospan"], prep: ["newsite-docs"] },
+    { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: [], prep: ["newsite-docs"] },
     { id: "support", name: "기술지원",     color: "#EA8A1A", methods: [] },
-    { id: "equip",   name: "장비점검",     color: "#16A34A", methods: ["zerospan"] },
+    { id: "equip",   name: "장비점검",     color: "#16A34A", methods: [] },
     { id: "leave",   name: "연휴·연가",    color: "#DC2626", methods: [] },
     { id: "etc",     name: "기타 업무",    color: "#78899A", methods: [] }
   ],
