@@ -54,11 +54,10 @@ window.TMS_DATA = {
       items: [
         { text: "PG350A [Horiba]", sub: "휴대용 가스분석기", photo: "images/pg350a.jpg" },
         { text: "노트북", photo: "images/laptop.jpg" },
-        { text: "연결 케이블", sub: "분석기 ↔ 노트북 (RS232 시리얼, 9핀)", photo: "images/cable.jpg" },
-        { checkId: 50, text: "USB-RS232 변환 케이블", sub: "노트북 USB ↔ RS232", photo: "images/usb-rs232.jpg" },
-        { checkId: 3, text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
-        { checkId: 4, text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
-        { checkId: 5, text: "공구 가방", photo: "images/bag.jpg" }
+        { text: "연결 케이블", sub: "분석기 ↔ 노트북" },
+        { text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
+        { text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
+        { text: "공구 가방", photo: "images/bag.jpg" }
       ]
     },
     {
@@ -81,6 +80,16 @@ window.TMS_DATA = {
         { checkId: 8, text: "보루 가방", photo: "images/bag.jpg" },
         { checkId: 9, text: "히터", photo: "images/heater.jpg" },
         { checkId: 10, text: "릴선", sub: "전원 연결용", photo: "images/reel-cord.jpg" }
+      ]
+    },
+    {
+      id: "integ",
+      name: "통합시험",
+      ready: true,
+      items: [
+        { text: "노트북", photo: "images/laptop.jpg" },
+        { text: "RS232 시리얼 케이블", sub: "D-sub 9핀 암-암", photo: "images/cable.jpg" },
+        { text: "USB-RS232 변환 케이블", sub: "노트북 USB ↔ RS232", photo: "images/usb-rs232.jpg" }
       ]
     },
     {
@@ -190,7 +199,7 @@ window.TMS_DATA = {
           methods: 위 methods 의 id. 출장 상세에서 '관련 시험방법'으로 표시
      ---------------------------------------------------------------- */
   tripTypes: [
-    { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: [], prep: ["newsite-docs"] },
+    { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: [], prep: ["integ", "newsite-docs"] },
     { id: "support", name: "기술지원",     color: "#EA8A1A", methods: [] },
     { id: "equip",   name: "장비점검",     color: "#16A34A", methods: [] },
     { id: "leave",   name: "연휴·연가",    color: "#DC2626", methods: [] },
