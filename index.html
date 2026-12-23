@@ -1754,9 +1754,9 @@ function parseAllTrips(rows){
   });
   const out = [];
   names.forEach(n => parseTripRows(rows, n).forEach(t => {
-    const ex = out.find(x => sameTrip(x, t));
+    /* 같은 사업장·시작일·종료일인 사람끼리만 한 건으로 합칩니다 (종료일이 다르면 따로 둠) */
+    const ex = out.find(x => sameTrip(x, t) && x.end_date === t.end_date);
     if(!ex){ out.push(t); return; }
-    if(t.end_date > ex.end_date) ex.end_date = t.end_date;
     ex.staff = [...new Map([...String(ex.staff || "").split(/,\s*/), ...String(t.staff || "").split(/,\s*/)].filter(Boolean).map(s => [normName(s), s])).values()].join(", ");
     ex.measure_items = [...new Set([...(ex.measure_items || []), ...(t.measure_items || [])])];
     if((t.note || "").length > (ex.note || "").length) ex.note = t.note;
@@ -1828,7 +1828,9 @@ function openImportForm(){
     const list = TripStore.all(); let added = 0, updated = 0;
     [...picked].map(i => items[i]).forEach(t => {
       const { isTrip, ...rest } = t;
-      const cur = list.find(x => sameTrip(x, t));
+      /* 사업장·시작일·종료일이 같은 일정을 먼저 찾고, 없으면 엑셀에 그 사업장·시작일이 한 건뿐일 때만 종료일이 바뀐 것으로 보고 갱신 */
+      const sameStart = [...picked].filter(i => sameTrip(items[i], t)).length;
+      const cur = list.find(x => sameTrip(x, t) && x.end_date === t.end_date) || (sameStart === 1 ? list.find(x => sameTrip(x, t)) : null);
       if(cur){ Object.assign(cur, { end_date:rest.end_date, work_type:rest.work_type, stacks:rest.stacks, staff:rest.staff, note:rest.note,
                  measure_items: [...new Set((cur.measure_items || []).concat(rest.measure_items || []))] }); TripStore.save(cur, true); updated++; }
       else { TripStore.save(Object.assign({ id:newId(), region:"", address:"", equipment:"", status:"planned", memo:"", checklist:{}, source:"excel" }, rest), true); added++; }
