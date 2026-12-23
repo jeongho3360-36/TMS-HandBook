@@ -440,12 +440,6 @@ input[type=date].fi{ -webkit-appearance:none; appearance:none; min-width:0; }
    내용 수정은 data.js 에서 합니다. 이 파일은 화면을 그리는 코드입니다.
    ===================================================================== */
 const D = window.TMS_DATA || { prep:[], methods:[], docs:[] };
-/* 시험방법의 '필요 장비 및 준비물'을 준비물 탭 목록에서 가져오기 (prepFrom) */
-D.methods.forEach(m => {
-  const k = m.prepFrom && D.prep.find(x => x.id === m.prepFrom);
-  if(k) m.equipment = k.items.map(it => (typeof it === "string" ? it : esc2(it.text) + (it.sub ? ' <small class="muted">(' + esc2(it.sub) + ')</small>' : "")));
-});
-function esc2(v){ return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 
 /* ---------- 아이콘 (Lucide 아이콘 모양) ---------- */
 const ICONS = {

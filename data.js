@@ -194,8 +194,7 @@ window.TMS_DATA = {
     {
       id: "hcl-sampling", group: "시료채취", name: "염화수소(HCl) 시료채취",
       summary: "자료 입력 예정",
-      prepFrom: "hcl",   // '필요 장비 및 준비물'은 준비물 탭의 HCl 목록을 그대로 가져옴
-      purpose: [], equipment: [], checks: [], steps: [], criteria: [], cautions: [], references: []
+      purpose: [], equipment: ["준비물 페이지의 'HCl' 목록 참고"], checks: [], steps: [], criteria: [], cautions: [], references: []
     }
   ],
 
