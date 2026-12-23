@@ -152,11 +152,6 @@ window.TMS_DATA = {
      ---------------------------------------------------------------- */
   methods: [
     {
-      id: "rata", group: "정도검사·점검", name: "상대정확도시험", favorite: true,
-      summary: "기준방법 측정값과 측정기기 값 비교",
-      purpose: [], equipment: [], checks: [], steps: [], criteria: [], cautions: [], references: []
-    },
-    {
       id: "inspection", group: "정도검사·점검", name: "정도검사", favorite: true,
       summary: "측정기기 정도검사",
       purpose: [], equipment: [], checks: [], steps: [], criteria: [], cautions: [], references: []
@@ -167,7 +162,7 @@ window.TMS_DATA = {
       purpose: [], equipment: [], checks: [], steps: [], criteria: [], cautions: [], references: []
     },
     {
-      id: "dust-sampling", group: "시료채취", name: "먼지 시료채취",
+      id: "dust-sampling", group: "상대정확도시험", name: "먼지 시료채취",
       summary: "굴뚝 배출가스 중 먼지 채취",
       purpose: [],
       equipment: ["준비물 페이지의 '먼지' 목록 참고"],
@@ -192,7 +187,7 @@ window.TMS_DATA = {
       references: []
     },
     {
-      id: "hcl-sampling", group: "시료채취", name: "염화수소(HCl) 시료채취",
+      id: "hcl-sampling", group: "상대정확도시험", name: "염화수소(HCl) 시료채취",
       summary: "자료 입력 예정",
       purpose: [], equipment: ["준비물 페이지의 'HCl' 목록 참고"], checks: [], steps: [], criteria: [], cautions: [], references: []
     }
@@ -203,7 +198,7 @@ window.TMS_DATA = {
           methods: 위 methods 의 id. 출장 상세에서 '관련 시험방법'으로 표시
      ---------------------------------------------------------------- */
   tripTypes: [
-    { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: ["rata", "inspection", "zerospan"], prep: ["newsite-docs"] },
+    { id: "test",    name: "시험 및 검사", color: "#2677BD", methods: ["inspection", "zerospan"], prep: ["newsite-docs"] },
     { id: "support", name: "기술지원",     color: "#EA8A1A", methods: [] },
     { id: "equip",   name: "장비점검",     color: "#16A34A", methods: ["zerospan"] },
     { id: "leave",   name: "연휴·연가",    color: "#DC2626", methods: [] },
