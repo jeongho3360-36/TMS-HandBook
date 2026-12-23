@@ -40,10 +40,11 @@ window.TMS_DATA = {
       items: [
         { text: "휴대용 현장유속계 VOT-05D", photo: "images/vot-05d.jpg" },
         { text: "노트북", photo: "images/laptop.jpg" },
-        { text: "연결 케이블", sub: "유속계 ↔ 노트북", photo: "images/cable.jpg" },
-        { text: "프로브", photo: "images/flow-probe.jpg" },
-        { text: "도관", photo: "images/flow-tube.jpg" },
-        { text: "릴선", sub: "전원 연결용", photo: "images/reel-cord.jpg" }
+        { text: "연결 케이블", sub: "유속계 ↔ 노트북 (RS232 시리얼, 9핀)", photo: "images/cable.jpg" },
+        { checkId: 50, text: "USB-RS232 변환 케이블", sub: "노트북 USB ↔ RS232", photo: "images/usb-rs232.jpg" },
+        { checkId: 3, text: "프로브", photo: "images/flow-probe.jpg" },
+        { checkId: 4, text: "도관", photo: "images/flow-tube.jpg" },
+        { checkId: 5, text: "릴선", sub: "전원 연결용", photo: "images/reel-cord.jpg" }
       ]
     },
     {
@@ -53,10 +54,11 @@ window.TMS_DATA = {
       items: [
         { text: "PG350A [Horiba]", sub: "휴대용 가스분석기", photo: "images/pg350a.jpg" },
         { text: "노트북", photo: "images/laptop.jpg" },
-        { text: "연결 케이블", sub: "분석기 ↔ 노트북", photo: "images/cable.jpg" },
-        { text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
-        { text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
-        { text: "공구 가방", photo: "images/bag.jpg" }
+        { text: "연결 케이블", sub: "분석기 ↔ 노트북 (RS232 시리얼, 9핀)", photo: "images/cable.jpg" },
+        { checkId: 50, text: "USB-RS232 변환 케이블", sub: "노트북 USB ↔ RS232", photo: "images/usb-rs232.jpg" },
+        { checkId: 3, text: "테프론 튜브", photo: "images/teflon-tube.jpg" },
+        { checkId: 4, text: "고무 튜브 (여분)", photo: "images/rubber-tube.jpg" },
+        { checkId: 5, text: "공구 가방", photo: "images/bag.jpg" }
       ]
     },
     {
