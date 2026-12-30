@@ -188,6 +188,16 @@ button.gl[aria-expanded="false"] .chev{ transform:rotate(-90deg); }
 .photo .ph svg.i{ width:20px; height:20px; }
 
 /* 아코디언 */
+.need{ background:#FFE3B8; color:#8A4B00; border-radius:5px; padding:0 5px; font-weight:700; font-size:12px; }
+.gstep{ display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
+.gstep:first-child{ border-top:0; }
+.gstep button.gb{ flex:none; width:44px; height:44px; border-radius:12px; border:2px solid var(--line); background:#fff; color:var(--muted); font:inherit; font-weight:800; font-size:16px; cursor:pointer; }
+.gstep.done button.gb{ background:var(--blue); border-color:var(--blue); color:#fff; }
+.gstep.done b.gt{ color:var(--muted); text-decoration:line-through; }
+.gstep .gn{ font-size:13px; color:var(--muted); line-height:1.5; margin-top:2px; }
+.gwarn{ background:#FDECEC; border:1.5px solid #E4A3A3; border-radius:14px; padding:12px; margin-bottom:10px; color:#5C1A1A; font-size:13.5px; line-height:1.5; }
+.gwarn b{ display:block; color:#9B1C1C; margin-bottom:3px; font-size:14px; }
+.gcount{ float:right; font-size:13px; font-weight:700; color:var(--muted); }
 .acc{ margin-bottom:10px; overflow:hidden; }
 .acc summary{ list-style:none; display:flex; align-items:center; gap:10px; min-height:56px; padding:8px 14px; cursor:pointer; font-weight:700; }
 .acc summary::-webkit-details-marker{ display:none; }
@@ -566,9 +576,9 @@ const TABS = [
   { id:"methods", name:"시험방법", icon:"flask" },
   { id:"more",    name:"더보기",   icon:"menu" }
 ];
-const PAGES = ["home","trips","prep","methods","calc","docs","more"];
+const PAGES = ["home","trips","prep","methods","calc","docs","more","guide"];
 /* 더보기 탭 아래에 모이는 화면 */
-const MORE_TABS = ["more","calc","docs"];
+const MORE_TABS = ["more","calc","docs","guide"];
 function route(){
   const p = (location.hash.replace(/^#\/?/, "") || "home").split("/");
   return { tab: PAGES.includes(p[0]) ? p[0] : "home", sub: p[1] ? decodeURIComponent(p[1]) : "" };
@@ -585,7 +595,7 @@ function render(){
     '<a href="#/'+t.id+'" class="'+(on(t, r) ? "on" : "")+'"'+(on(t, r) ? ' aria-current="page"' : '')+'>'+ic(t.icon)+'<span>'+t.name+'</span></a>'
   ).join("");
   $("searchSlot").innerHTML = "";
-  ({ home:renderHome, trips:renderTrips, prep:renderPrep, methods:renderMethods, calc:renderCalc, docs:renderDocs, more:renderMore })[r.tab](r.sub);
+  ({ home:renderHome, trips:renderTrips, prep:renderPrep, methods:renderMethods, calc:renderCalc, docs:renderDocs, more:renderMore, guide:renderGuide })[r.tab](r.sub);
 }
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)); });
 
@@ -597,6 +607,7 @@ function renderMore(){
     row("#/calc", "calc", "계산기", "유속, 유량, 농도 환산")+
     row("#/docs/manual", "wrench", "장비 매뉴얼", "측정기기별 매뉴얼")+
     row("#/docs", "book", "업무자료", "법령 및 업무 매뉴얼")+
+    row("#/guide/total", "list", "총량관리 사용법", "행정사항 · 절차 체크리스트")+
     '</div>';
 }
 
@@ -1882,6 +1893,48 @@ function renderDocs(sub){
     if(onlyFav) renderDocs("fav");
     else if(onlyCat){ b.classList.toggle("on"); b.setAttribute("aria-pressed", !!f[b.dataset.id]); }
     else { b.classList.toggle("on"); b.setAttribute("aria-pressed", !!f[b.dataset.id]); toast(f[b.dataset.id] ? "즐겨찾기에 추가했습니다" : "즐겨찾기에서 뺐습니다"); }
+  });
+}
+
+
+/* ================= 업무 가이드 (시스템 사용법 · 절차 체크리스트) ================= */
+function renderGuide(sub){
+  const g = (D.guides || []).find(x => x.id === sub);
+  if(!g){ setHeader("업무 가이드", "more"); $("view").innerHTML = '<div class="card soon">등록된 가이드가 없습니다.</div>'; return; }
+  setHeader(g.name, "more");
+  const done = store.get("guide_done", {});
+  let h = '<p class="note" style="margin:0 0 12px">'+esc(g.sub||"")+'</p>';
+  (g.sections || []).forEach(sec => {
+    h += '<details class="card acc"'+(sec.open ? " open" : "")+'><summary><span class="ico">'+ic(sec.icon||"file")+'</span>'+esc(sec.title)+ic("down","chev")+'</summary><div class="body"><ul>'+
+         (sec.items||[]).map(t => '<li>'+t+'</li>').join("")+'</ul></div></details>';
+  });
+  (g.procedures || []).forEach(pr => {
+    const keys = pr.steps.map((_, i) => g.id+"-"+pr.id+"-"+i);
+    const n = keys.filter(k => done[k]).length;
+    h += '<div class="group-label">단계별 절차</div><div class="card" style="padding:4px 14px 8px;margin-bottom:10px">'+
+         '<div style="padding:10px 0 2px;font-weight:800">'+esc(pr.name)+'<span class="gcount" data-cnt="'+esc(pr.id)+'">'+n+' / '+pr.steps.length+'</span></div>'+
+         '<div class="note" style="margin:0 0 4px;font-size:12.5px">'+esc(pr.sub||"")+'</div>'+
+         pr.steps.map((st, i) =>
+           '<div class="gstep'+(done[keys[i]] ? " done" : "")+'"><button type="button" class="gb" data-k="'+keys[i]+'" data-p="'+esc(pr.id)+'" aria-pressed="'+!!done[keys[i]]+'" aria-label="'+esc(st.t)+' 완료 표시">'+(done[keys[i]] ? "✓" : (i+1))+'</button>'+
+           '<div><b class="gt">'+esc(st.t)+'</b>'+(st.n||[]).map(x => '<div class="gn">'+esc(x)+'</div>').join("")+'</div></div>'
+         ).join("")+
+         (pr.extra ? '<div class="note" style="margin:6px 0 4px;font-size:12.5px;line-height:1.55">'+esc(pr.extra)+'</div>' : '')+
+         '<div style="text-align:right"><button type="button" class="chip" data-reset="'+esc(pr.id)+'">체크 초기화</button></div></div>'+
+         (pr.warn ? '<div class="gwarn"><b>'+esc(pr.warn.title)+'</b>'+esc(pr.warn.text)+'</div>' : '');
+  });
+  $("view").innerHTML = h;
+  const v = $("view");
+  v.querySelectorAll("button.gb").forEach(b => b.onclick = () => {
+    const d = store.get("guide_done", {});
+    if(d[b.dataset.k]) delete d[b.dataset.k]; else d[b.dataset.k] = true;
+    store.set("guide_done", d);
+    renderGuide(sub);
+  });
+  v.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => {
+    const d = store.get("guide_done", {});
+    Object.keys(d).forEach(k => { if(k.indexOf(g.id+"-"+b.dataset.reset+"-") === 0) delete d[k]; });
+    store.set("guide_done", d);
+    renderGuide(sub);
   });
 }
 
